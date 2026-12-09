@@ -1,0 +1,12 @@
+[package]
+name = "vr-stickturn"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Stick turning for PC VR games that can't turn: rotates the play space around your head"
+publish = false
+
+[dependencies]
+
+[profile.release]
+debug = 1
