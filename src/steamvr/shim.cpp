@@ -222,6 +222,42 @@ void svr_revert()
     vr::VRChaperoneSetup()->HideWorkingSetPreview();
 }
 
+// Writes "<model> (<controller type>, <manufacturer>)" for a tracked device into
+// buf. Device 0 is the headset.
+void svr_device_summary(uint32_t device, char *buf, int32_t len)
+{
+    if (len <= 0)
+        return;
+    char model[128] = "", type[64] = "", maker[64] = "";
+    vr::IVRSystem *sys = vr::VRSystem();
+    if (device >= vr::k_unMaxTrackedDeviceCount || !sys->IsTrackedDeviceConnected(device)) {
+        std::snprintf(buf, static_cast<size_t>(len), "(not connected)");
+        return;
+    }
+    sys->GetStringTrackedDeviceProperty(device, vr::Prop_ModelNumber_String, model, sizeof model);
+    sys->GetStringTrackedDeviceProperty(device, vr::Prop_ControllerType_String, type, sizeof type);
+    sys->GetStringTrackedDeviceProperty(device, vr::Prop_ManufacturerName_String, maker, sizeof maker);
+    std::snprintf(buf, static_cast<size_t>(len), "%s (%s, %s)", model, type, maker);
+}
+
+uint32_t svr_right_hand_index()
+{
+    return vr::VRSystem()->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_RightHand);
+}
+
+// Writes an application's display name (e.g. "DOOM VFR") into buf.
+void svr_app_name(const char *app_key, char *buf, int32_t len)
+{
+    if (len <= 0)
+        return;
+    buf[0] = '\0';
+    vr::EVRApplicationError err = vr::VRApplicationError_None;
+    vr::VRApplications()->GetApplicationPropertyString(app_key, vr::VRApplicationProperty_Name_String, buf,
+                                                       static_cast<uint32_t>(len), &err);
+    if (err != vr::VRApplicationError_None)
+        buf[0] = '\0';
+}
+
 // Writes the scene application's key (e.g. "steam.app.650000") into buf.
 // Returns 0 if there is no scene application.
 int32_t svr_scene_app_key(char *buf, int32_t len)

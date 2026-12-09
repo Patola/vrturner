@@ -31,6 +31,9 @@ unsafe extern "C" {
     fn svr_show_preview();
     fn svr_revert();
     fn svr_scene_app_key(buf: *mut c_char, len: i32) -> i32;
+    fn svr_device_summary(device: u32, buf: *mut c_char, len: i32);
+    fn svr_right_hand_index() -> u32;
+    fn svr_app_name(app_key: *const c_char, buf: *mut c_char, len: i32);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,6 +133,26 @@ impl SteamVr {
 
     pub fn revert(&self) {
         unsafe { svr_revert() };
+    }
+
+    /// "model (controller type, manufacturer)" of a tracked device; 0 is the headset.
+    pub fn device_summary(&self, device: u32) -> String {
+        let mut buf = [0 as c_char; 256];
+        unsafe { svr_device_summary(device, buf.as_mut_ptr(), buf.len() as i32) };
+        unsafe { CStr::from_ptr(buf.as_ptr()) }.to_string_lossy().into_owned()
+    }
+
+    pub fn right_hand_index(&self) -> u32 {
+        unsafe { svr_right_hand_index() }
+    }
+
+    /// An application's display name, if SteamVR knows it.
+    pub fn app_name(&self, app_key: &str) -> Option<String> {
+        let key = CString::new(app_key).ok()?;
+        let mut buf = [0 as c_char; 256];
+        unsafe { svr_app_name(key.as_ptr(), buf.as_mut_ptr(), buf.len() as i32) };
+        let name = unsafe { CStr::from_ptr(buf.as_ptr()) }.to_string_lossy().into_owned();
+        (!name.is_empty()).then_some(name)
     }
 
     pub fn scene_app_key(&self) -> Option<String> {

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Builds the small C++ layer over OpenVR (src/steamvr/shim.cpp) without extra
-// crates: compile with the system C++ compiler, archive with `ar`, and link the
-// system libopenvr_api.
+// Builds the small C++ layer over OpenVR (src/steamvr/shim.cpp) and links
+// the system libopenvr_api, then lets CXX-Qt build the window's QML module
+// (qml/main.qml, src/ui.rs) against the system Qt 6.
 
 use std::env;
 use std::path::PathBuf;
 use std::process::Command;
+
+use cxx_qt_build::{CxxQtBuilder, QmlModule};
 
 fn run(cmd: &mut Command) {
     let status = cmd.status().unwrap_or_else(|e| panic!("failed to run {cmd:?}: {e}"));
@@ -31,4 +33,8 @@ fn main() {
     println!("cargo:rustc-link-lib=static=svrshim");
     println!("cargo:rustc-link-lib=dylib=openvr_api");
     println!("cargo:rustc-link-lib=dylib=stdc++");
+
+    CxxQtBuilder::new_qml_module(QmlModule::new("vrturner").qml_files(["qml/main.qml"]))
+        .files(["src/ui.rs"])
+        .build();
 }

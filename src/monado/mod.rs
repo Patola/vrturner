@@ -15,12 +15,14 @@
 
 use std::path::PathBuf;
 
-use libmonado::{Monado, Pose, ReferenceSpaceType};
+use libmonado::{ClientLogic, ClientState, Monado, Pose, ReferenceSpaceType};
 use openxr as xr;
 
 use crate::math::M34;
 
-const FRAME_EXT: &[u8] = b"XR_VALVE_frame_controller_interaction";
+// The openxr crate keeps extension names with their trailing NUL, both when
+// it enumerates them and when it passes them to the runtime.
+const FRAME_EXT: &[u8] = b"XR_VALVE_frame_controller_interaction\0";
 
 /// Profiles we suggest the right stick for. Ones the runtime rejects are
 /// skipped; the runtime picks whichever matches the connected controllers.
@@ -51,6 +53,33 @@ pub fn find_runtime_json() -> Option<PathBuf> {
         .into_iter()
         .map(PathBuf::from);
     active.chain(installed).find(|p| p.exists())
+}
+
+/// Whether the runtime's server is up, judged by its IPC socket, so that we
+/// don't make libmonado print connection errors every few seconds while
+/// waiting. WiVRn listens on $XDG_RUNTIME_DIR/wivrn/comp_ipc, Monado on
+/// $XDG_RUNTIME_DIR/monado_comp_ipc.
+pub fn server_present() -> bool {
+    let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from) else { return true };
+    dir.join("wivrn/comp_ipc").exists() || dir.join("monado_comp_ipc").exists()
+}
+
+/// The runtime's libmonado, from the manifest's MND_libmonado_path (relative
+/// paths are relative to the manifest).
+fn libmonado_path(json: &std::path::Path) -> Result<PathBuf, String> {
+    let text = std::fs::read_to_string(json).map_err(|e| format!("reading {}: {e}", json.display()))?;
+    let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("parsing {}: {e}", json.display()))?;
+    let lib = v["runtime"]["MND_libmonado_path"]
+        .as_str()
+        .ok_or_else(|| format!("{} names no libmonado (MND_libmonado_path)", json.display()))?;
+    let lib = PathBuf::from(lib);
+    Ok(if lib.is_absolute() {
+        lib
+    } else {
+        // The manifest may be a symlink (active_runtime.json): resolve it first.
+        let real = std::fs::canonicalize(json).unwrap_or_else(|_| json.to_path_buf());
+        real.parent().map(|d| d.join(&lib)).unwrap_or(lib)
+    })
 }
 
 pub struct Stick {
@@ -98,6 +127,9 @@ pub struct MonadoBackend {
     running: bool,
     focused: bool,
     pub accepted_profiles: Vec<String>,
+    /// The headset, as the runtime names it (e.g. which streamer and device).
+    pub system_name: String,
+    pub frame_ext: bool,
 }
 
 fn xr_err(what: &str) -> impl Fn(xr::sys::Result) -> String + '_ {
@@ -105,9 +137,11 @@ fn xr_err(what: &str) -> impl Fn(xr::sys::Result) -> String + '_ {
 }
 
 impl MonadoBackend {
-    /// Connects to the runtime named by XR_RUNTIME_JSON (set it before calling).
-    pub fn connect() -> Result<Self, String> {
-        let mnd = Monado::auto_connect().map_err(|e| format!("libmonado: {e}"))?;
+    /// Connects to the runtime described by the manifest `json`: libmonado
+    /// from its MND_libmonado_path, OpenXR through the loader.
+    pub fn connect(json: &std::path::Path) -> Result<Self, String> {
+        let lib = libmonado_path(json)?;
+        let mnd = Monado::create(&lib).map_err(|e| format!("libmonado ({}): {e:?}", lib.display()))?;
 
         let entry = unsafe { xr::Entry::load(&()) }.map_err(|e| format!("OpenXR loader: {e}"))?;
         let avail = entry.enumerate_extensions().map_err(xr_err("enumerating extensions"))?;
@@ -121,7 +155,8 @@ impl MonadoBackend {
         exts.mnd_headless = true;
         exts.khr_convert_timespec_time = true;
         exts.meta_touch_controller_plus = avail.meta_touch_controller_plus;
-        if avail.other.iter().any(|e| e.as_slice() == FRAME_EXT) {
+        let frame_ext = avail.other.iter().any(|e| e.as_slice() == FRAME_EXT);
+        if frame_ext {
             exts.other.push(FRAME_EXT.to_vec());
         }
 
@@ -142,6 +177,10 @@ impl MonadoBackend {
         let system = instance
             .system(xr::FormFactor::HEAD_MOUNTED_DISPLAY)
             .map_err(xr_err("finding the headset"))?;
+        let system_name = instance
+            .system_properties(system)
+            .map(|p| p.system_name)
+            .unwrap_or_else(|_| "(unknown)".into());
         let (session, _waiter, _stream) = unsafe {
             instance.create_session::<xr::Headless>(system, &xr::headless::SessionCreateInfo {})
         }
@@ -183,6 +222,8 @@ impl MonadoBackend {
             running: false,
             focused: false,
             accepted_profiles,
+            system_name,
+            frame_ext,
         })
     }
 
@@ -277,6 +318,22 @@ impl MonadoBackend {
             return Err("no tracking origin accepted the turn".into());
         }
         Ok(out)
+    }
+
+    /// The application in front (the game), as named by its OpenXR instance.
+    /// Our own session and WayVR are never it.
+    pub fn primary_app(&self) -> Option<String> {
+        let clients = self.mnd.clients().ok()?;
+        for mut c in clients {
+            let Ok(name) = c.name() else { continue };
+            if name == "vrturner" || name == "wayvr" {
+                continue;
+            }
+            if c.state().is_ok_and(|s| s.contains(ClientState::ClientPrimaryApp)) {
+                return Some(name);
+            }
+        }
+        None
     }
 
     /// The headset position in the runtime's root space (what the offsets are

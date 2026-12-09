@@ -1,7 +1,7 @@
 # vrturner
 
-Smooth turning on the right stick for PC VR games that can't turn on modern
-controllers, including flatscreen games modded for VR (e.g. with UEVR). It rotates the play space around your head, so the game itself is
+Smooth or snap turning on the right stick for PC VR games that can't turn on
+modern controllers, including flatscreen games modded for VR (e.g. with UEVR). It rotates the play space around your head, so the game itself is
 not touched, and the game still receives the stick.
 
 Status: **early.** Two backends: SteamVR (tested on a Steam Frame in DOOM VFR)
@@ -9,14 +9,35 @@ and WiVRn / Monado (new, not yet tested in a headset). Besides turning, both
 log whether other apps change the play space, to show how they coexist with
 OVR Advanced Settings and WayVR.
 
+![vrturner's window](docs/window.png)
+
+## The window
+
+A small window shows the runtime, the headset and the running game, and has
+the four things you may want to change while playing: turning on or off,
+smooth or snap, and the speed (smooth) or angle (snap). The buttons are big so
+they are easy to hit with a laser pointer through WayVR's desktop view; on
+SteamVR, look at your real monitor through passthrough.
+
+Changes take effect at once and are remembered per game (by SteamVR app key,
+or by OpenXR application name on WiVRn), in `~/.config/vrturner/settings.json`.
+Games without their own settings use the default ones, which is what you
+change while no game is running.
+
+vrturner waits for SteamVR or WiVRn to start and reconnects if the runtime
+restarts. Closing the window quits and puts the play space back; `--no-ui`
+runs without a window.
+
 ## How it turns
 
 - Push the right stick sideways past 60% to turn; let it back under 40% to
   stop. The gap stops a thumb resting near one threshold from making the turn
   flicker on and off.
-- The turn runs at one fixed speed (default 90°/s), starting and stopping
-  instantly. There is deliberately no speed proportional to how far you push
-  (VR comfort guidance: constant velocity, no ramps).
+- Smooth: one fixed speed (default 90°/s), starting and stopping instantly.
+  There is deliberately no speed proportional to how far you push (VR comfort
+  guidance: constant velocity, no ramps).
+- Snap: one step (default 45°) per push; let the stick back towards the
+  centre before the next one.
 - A push that is mostly forward or back doesn't start a turn.
 - Pivot: your head. Both the standing and seated play spaces turn, and
   SteamVR's boundary is kept where your real room is.
@@ -35,8 +56,10 @@ OVR Advanced Settings and WayVR.
 
 ## Build
 
-Needs Rust and the OpenVR SDK (`openvr` / `openvr-git` on Arch: header
-`openvr/openvr.h` and `libopenvr_api.so`).
+Needs Rust, a C++ compiler, Qt 6 (`qt6-base` and `qt6-declarative` on Arch)
+and the OpenVR SDK (`openvr` / `openvr-git` on Arch: header `openvr/openvr.h`
+and `libopenvr_api.so`). The first build downloads the Rust crates, including
+[CXX-Qt](https://github.com/KDAB/cxx-qt) for the window.
 
 ```bash
 git clone https://github.com/Patola/vrturner
@@ -56,10 +79,16 @@ It uses SteamVR if SteamVR is running, otherwise WiVRn (found through
 `XR_RUNTIME_JSON`, the active OpenXR runtime, or WiVRn's installed manifest).
 It never starts SteamVR itself.
 
-Options: `--speed N` (degrees per second), `--backend auto|steamvr|wivrn`,
-`--dry-run` (read the stick and log, never move the play space), `--reassert`
-(SteamVR: if another app's play-space change replaces ours, show ours again).
-Ctrl+C quits and puts the play space back.
+Options: `--no-ui`, `--speed N` (smooth speed for this run, in degrees per
+second), `--backend auto|steamvr|wivrn`, `--dry-run` (read the stick and log,
+never move the play space), `--reassert` (SteamVR: if another app's
+play-space change replaces ours, show ours again). Ctrl+C quits and puts the
+play space back.
+
+The window uses Qt's Fusion style, which follows the system's light or dark
+palette; set `QT_QUICK_CONTROLS_STYLE` to use another. For a picture of the
+window without a display: `VRTURNER_SNAPSHOT=window.png xvfb-run -a
+./target/release/vrturner`.
 
 Each run logs to `~/.local/state/vrturner/run-<UTC time>.log`.
 
