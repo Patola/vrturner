@@ -7,6 +7,9 @@ description = "Stick turning for PC VR games that can't turn: rotates the play s
 publish = false
 
 [dependencies]
+openxr = "0.22"
+libmonado = "1.6"
+mint = "0.5"
 
 [profile.release]
 debug = 1

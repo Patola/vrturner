@@ -3,11 +3,13 @@
 // vr-stickturn: turn in PC VR games that can't turn, with the right stick.
 // It rotates the play space around your head; the game is not touched.
 //
-// This first version is the SteamVR backend, used as a probe: besides turning,
-// it logs whether its play-space changes are the ones in effect, so a headset
-// run shows how it coexists with OVR Advanced Settings and WayVR.
+// Two backends: SteamVR (play-space preview through IVRChaperoneSetup) and
+// WiVRn/Monado (libmonado reference-space offsets). Both log whether other
+// apps change the play space, to show how they coexist with OVR Advanced
+// Settings and WayVR.
 
 mod math;
+mod monado;
 mod steamvr;
 mod turn;
 
@@ -34,18 +36,30 @@ extern "C" fn on_signal(_: i32) {
 const USAGE: &str = "\
 vr-stickturn: smooth turning on the right stick for VR games that can't turn
 
-Usage: vr-stickturn [--speed DEG_PER_SEC] [--dry-run] [--reassert] [--manifest PATH]
+Usage: vr-stickturn [--speed DEG_PER_SEC] [--backend auto|steamvr|wivrn]
+                    [--dry-run] [--reassert] [--manifest PATH]
 
   --speed N      turning speed in degrees per second (default 90)
+  --backend B    auto (default): SteamVR if it is running, otherwise WiVRn
+                 (or another Monado-based runtime)
   --dry-run      read the stick and log, but never move the play space
-  --reassert     if another app's play-space change replaces ours, show ours again
-  --manifest P   action manifest (default: resources/actions.json of this build)
+  --reassert     SteamVR: if another app's play-space change replaces ours,
+                 show ours again
+  --manifest P   SteamVR action manifest (default: resources/actions.json)
 
 Push the right stick past 60% sideways to turn; let it back under 40% to stop.
 Ctrl+C quits and puts the play space back.";
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Backend {
+    Auto,
+    SteamVr,
+    Wivrn,
+}
+
 struct Args {
     speed_deg: f32,
+    backend: Backend,
     dry_run: bool,
     reassert: bool,
     manifest: String,
@@ -54,6 +68,7 @@ struct Args {
 fn parse_args() -> Result<Args, String> {
     let mut a = Args {
         speed_deg: 90.0,
+        backend: Backend::Auto,
         dry_run: false,
         reassert: false,
         manifest: concat!(env!("CARGO_MANIFEST_DIR"), "/resources/actions.json").into(),
@@ -66,6 +81,14 @@ fn parse_args() -> Result<Args, String> {
                 a.speed_deg = v.parse().map_err(|_| format!("bad --speed value: {v}"))?;
                 if !(1.0..=720.0).contains(&a.speed_deg) {
                     return Err("--speed must be between 1 and 720".into());
+                }
+            }
+            "--backend" => {
+                a.backend = match it.next().as_deref() {
+                    Some("auto") => Backend::Auto,
+                    Some("steamvr") => Backend::SteamVr,
+                    Some("wivrn") | Some("monado") => Backend::Wivrn,
+                    v => return Err(format!("bad --backend value: {}", v.unwrap_or("(none)"))),
                 }
             }
             "--dry-run" => a.dry_run = true,
@@ -187,6 +210,15 @@ fn same(d: (f32, f32)) -> bool {
 
 // ---------------------------------------------------------------- main
 
+/// Is SteamVR's server running? Checked before connecting, because
+/// connecting to SteamVR as an overlay app would start it.
+fn steamvr_running() -> bool {
+    let Ok(dir) = fs::read_dir("/proc") else { return false };
+    dir.flatten().any(|e| {
+        fs::read_to_string(e.path().join("comm")).is_ok_and(|c| c.trim_end() == "vrserver")
+    })
+}
+
 fn main() {
     let args = match parse_args() {
         Ok(a) => a,
@@ -211,6 +243,19 @@ fn main() {
         log!(log, "log file: {}", p.display());
     }
 
+    let backend = match args.backend {
+        Backend::Auto if steamvr_running() => Backend::SteamVr,
+        Backend::Auto => Backend::Wivrn,
+        b => b,
+    };
+    match backend {
+        Backend::SteamVr => run_steamvr(&args, &mut log),
+        _ => run_wivrn(&args, &mut log),
+    }
+}
+
+fn run_steamvr(args: &Args, log: &mut Log) {
+    log!(log, "backend: SteamVR");
     let vr = match SteamVr::connect(&args.manifest) {
         Ok(v) => v,
         Err(e) => {
@@ -374,4 +419,225 @@ fn main() {
         log!(log, "play space put back (our turn of {:+.1} deg dropped)", session_turn.to_degrees());
     }
     log!(log, "exiting");
+}
+
+// ---------------------------------------------------------------- WiVRn / Monado
+
+/// The tracking-origin change that turns the player by `theta` radians (positive
+/// = right) around `head`, both in the runtime's root space. Rotating the
+/// devices left makes the world appear to turn right, hence the minus.
+fn origin_turn(head: [f32; 3], theta: f32) -> M34 {
+    M34::yaw_about(head, -theta)
+}
+
+fn run_wivrn(args: &Args, log: &mut Log) {
+    use monado::MonadoBackend;
+
+    log!(log, "backend: WiVRn / Monado (turning by rotating the tracking origins)");
+    let Some(json) = monado::find_runtime_json() else {
+        log!(log, "no OpenXR runtime found (no XR_RUNTIME_JSON, active runtime, or installed WiVRn/Monado)");
+        std::process::exit(1);
+    };
+    // libmonado and the OpenXR loader must talk to the same runtime.
+    unsafe { std::env::set_var("XR_RUNTIME_JSON", &json) };
+    log!(log, "OpenXR runtime: {}", json.display());
+
+    let mut be = match MonadoBackend::connect() {
+        Ok(b) => b,
+        Err(e) => {
+            log!(log, "could not connect: {e}");
+            log!(log, "(is the WiVRn server running with the headset connected?)");
+            std::process::exit(1);
+        }
+    };
+    log!(log, "connected: headless OpenXR session + libmonado; stick suggested for: {}",
+        be.accepted_profiles.join(", "));
+
+    let mut last_written: Vec<(u32, M34)> = Vec::new();
+    match be.origins() {
+        Ok((list, failed)) => {
+            for (id, name, m) in &list {
+                let t = m.translation();
+                log!(log, "tracking origin {id} \"{name}\": yaw {:+.1} deg, position ({:+.2}, {:+.2}, {:+.2})",
+                    m.yaw().to_degrees(), t[0], t[1], t[2]);
+            }
+            for (id, name, why) in &failed {
+                log!(log, "tracking origin {id} \"{name}\" can't be read ({why}); it will be left alone");
+            }
+            if list.is_empty() {
+                log!(log, "no tracking origin can be moved; turning won't work");
+            }
+            last_written = list.into_iter().map(|(id, _, m)| (id, m)).collect();
+        }
+        Err(e) => log!(log, "{e}"),
+    }
+
+    let speed = args.speed_deg.to_radians();
+    let mut dir = Dir::Idle;
+    let mut ours = M34::IDENTITY; // our net change, applied to every origin
+    let mut session_turn = 0.0f32;
+    let mut turn_start = 0.0f32;
+    let mut stick_was_active: Option<bool> = None;
+    let mut error_logged = false;
+    let mut was_focused = false;
+    let mut space_events = 0u32;
+    let mut last = Instant::now();
+    let mut next_check = Instant::now();
+
+    while !QUIT.load(Ordering::SeqCst) {
+        let ev = match be.poll_events() {
+            Ok(ev) => ev,
+            Err(e) => {
+                log!(log, "{e}");
+                break;
+            }
+        };
+        if let Some(s) = ev.state {
+            log!(log, "session state: {s:?}");
+        }
+        if ev.quit {
+            log!(log, "the runtime is closing the session");
+            break;
+        }
+        if ev.profile_changed {
+            log!(log, "right controller profile: {}", be.right_profile().unwrap_or_else(|| "(none)".into()));
+        }
+        // We no longer move reference spaces, so these come from others
+        // (a recenter, a WayVR space drag).
+        space_events += ev.space_changes;
+        if !be.focused() {
+            was_focused = false;
+            dir = Dir::Idle;
+            std::thread::sleep(Duration::from_millis(20));
+            last = Instant::now();
+            continue;
+        }
+        if !was_focused {
+            was_focused = true;
+            log!(log, "session focused; reading the stick");
+        }
+
+        let now = Instant::now();
+        let dt = (now - last).as_secs_f32().min(0.05);
+        last = now;
+
+        match be.read_stick() {
+            Ok(s) => {
+                if stick_was_active != Some(s.active) {
+                    log!(log, "turn stick {}", if s.active { "active (binding found)" }
+                        else { "inactive (controller off, or no binding for this controller)" });
+                    stick_was_active = Some(s.active);
+                }
+                let new_dir = if s.active { turn::next(dir, s.x, s.y) } else { Dir::Idle };
+                if new_dir != dir {
+                    match new_dir {
+                        Dir::Idle => log!(log, "turn stop: {:+.1} deg this turn, {:+.1} deg in total",
+                            (session_turn - turn_start).to_degrees(), session_turn.to_degrees()),
+                        _ => {
+                            turn_start = session_turn;
+                            log!(log, "turn {} (stick x {:+.2}, y {:+.2})",
+                                if new_dir == Dir::Right { "right" } else { "left" }, s.x, s.y);
+                        }
+                    }
+                    dir = new_dir;
+                }
+            }
+            Err(e) => {
+                if !error_logged {
+                    log!(log, "{e}");
+                    error_logged = true;
+                }
+                dir = Dir::Idle;
+            }
+        }
+
+        if dir == Dir::Idle {
+            // Monitor, 4 times a second: did anything else move an origin
+            // (e.g. a calibration tool), or a reference space?
+            if now >= next_check {
+                next_check = now + Duration::from_millis(250);
+                if let Ok((list, _)) = be.origins() {
+                    for (id, name, cur) in list {
+                        let prev = last_written.iter().find(|(i, _)| *i == id).map(|(_, m)| *m);
+                        if let Some(prev) = prev {
+                            let d = difference(&cur, &prev);
+                            if !same(d) {
+                                log!(log, "tracking origin \"{name}\" moved by another app ({:+.1} deg, {:.3} m)", d.0, d.1);
+                            }
+                        }
+                        last_written.retain(|(i, _)| *i != id);
+                        last_written.push((id, cur));
+                    }
+                }
+                if space_events > 0 {
+                    log!(log, "{space_events} reference-space change event(s) from the runtime or other apps");
+                    space_events = 0;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(20));
+            continue;
+        }
+
+        // Turning. Games sample poses on their own schedule, so update often
+        // (250 times a second) to keep each step small.
+        let theta = dir.sign() * speed * dt;
+        session_turn += theta;
+        next_check = now + Duration::from_millis(300);
+        if !args.dry_run {
+            match be.head_root() {
+                Ok(Some(head)) => {
+                    let m = origin_turn(head, theta);
+                    match be.transform_origins(&m) {
+                        Ok(written) => {
+                            ours = m.mul(&ours);
+                            for (id, w) in written {
+                                last_written.retain(|(i, _)| *i != id);
+                                last_written.push((id, w));
+                            }
+                        }
+                        Err(e) if !error_logged => {
+                            log!(log, "{e}");
+                            error_logged = true;
+                        }
+                        Err(_) => {}
+                    }
+                }
+                Ok(None) => {}
+                Err(e) if !error_logged => {
+                    log!(log, "{e}");
+                    error_logged = true;
+                }
+                Err(_) => {}
+            }
+        }
+        std::thread::sleep(Duration::from_millis(4));
+    }
+
+    // Take out only our own net turn, so changes other apps made are kept.
+    if !args.dry_run && ours != M34::IDENTITY {
+        match be.transform_origins(&ours.inverse_rigid()) {
+            Ok(_) => log!(log, "our turn taken out ({:+.1} deg net)", (-ours.yaw()).to_degrees()),
+            Err(e) => log!(log, "{e}"),
+        }
+    }
+    log!(log, "exiting");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A positive (right) turn must leave the player facing to the right of
+    /// where they faced before, in every app's space.
+    #[test]
+    fn origin_turn_right_turns_the_player_right() {
+        let head = [0.7, 1.6, -0.3];
+        let m = origin_turn(head, 0.3);
+        // The head stays put...
+        let h = m.apply(head);
+        assert!((h[0] - head[0]).abs() < 1e-5 && (h[2] - head[2]).abs() < 1e-5);
+        // ...and a point straight ahead of it moves to the right (+x).
+        let ahead = m.apply([head[0], head[1], head[2] - 1.0]);
+        assert!(ahead[0] > head[0], "{ahead:?}");
+    }
 }

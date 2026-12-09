@@ -9,7 +9,6 @@ pub struct M34 {
 }
 
 impl M34 {
-    #[allow(dead_code)]
     pub const IDENTITY: M34 = M34 { m: [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]] };
 
     pub fn from_flat(f: &[f32; 12]) -> Self {
@@ -94,6 +93,41 @@ impl M34 {
     }
 }
 
+impl M34 {
+    /// From a pose: unit quaternion (x, y, z, w) and position.
+    pub fn from_pose(q: [f32; 4], p: [f32; 3]) -> M34 {
+        let [x, y, z, w] = q;
+        M34 {
+            m: [
+                [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w), p[0]],
+                [2.0 * (x * y + z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - x * w), p[1]],
+                [2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y), p[2]],
+            ],
+        }
+    }
+
+    /// Rotation part as a unit quaternion (x, y, z, w).
+    pub fn quaternion(&self) -> [f32; 4] {
+        let m = &self.m;
+        let trace = m[0][0] + m[1][1] + m[2][2];
+        let q = if trace > 0.0 {
+            let s = (trace + 1.0).sqrt() * 2.0;
+            [(m[2][1] - m[1][2]) / s, (m[0][2] - m[2][0]) / s, (m[1][0] - m[0][1]) / s, 0.25 * s]
+        } else if m[0][0] > m[1][1] && m[0][0] > m[2][2] {
+            let s = (1.0 + m[0][0] - m[1][1] - m[2][2]).sqrt() * 2.0;
+            [0.25 * s, (m[0][1] + m[1][0]) / s, (m[0][2] + m[2][0]) / s, (m[2][1] - m[1][2]) / s]
+        } else if m[1][1] > m[2][2] {
+            let s = (1.0 + m[1][1] - m[0][0] - m[2][2]).sqrt() * 2.0;
+            [(m[0][1] + m[1][0]) / s, 0.25 * s, (m[1][2] + m[2][1]) / s, (m[0][2] - m[2][0]) / s]
+        } else {
+            let s = (1.0 + m[2][2] - m[0][0] - m[1][1]).sqrt() * 2.0;
+            [(m[0][2] + m[2][0]) / s, (m[1][2] + m[2][1]) / s, 0.25 * s, (m[1][0] - m[0][1]) / s]
+        };
+        let n = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
+        [q[0] / n, q[1] / n, q[2] / n, q[3] / n]
+    }
+}
+
 /// Smallest signed difference between two angles, in radians.
 pub fn angle_diff(a: f32, b: f32) -> f32 {
     let mut d = a - b;
@@ -145,6 +179,33 @@ mod tests {
     fn yaw_reads_back() {
         let m = M34::yaw_about([0.0; 3], 0.5);
         assert!((m.yaw() - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn pose_round_trip() {
+        let m = M34::yaw_about([0.4, 0.0, -1.2], 2.5).mul(&M34::from_pose(
+            [0.1, 0.2, -0.3, 0.927_362],
+            [0.5, 1.6, 0.25],
+        ));
+        let back = M34::from_pose(m.quaternion(), m.translation());
+        for r in 0..3 {
+            for c in 0..4 {
+                assert!((m.m[r][c] - back.m[r][c]).abs() < 1e-4, "{m:?} vs {back:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn yaw_quaternion_matches_yaw_about() {
+        let theta = 0.8f32;
+        let (s, c) = (theta / 2.0).sin_cos();
+        let from_q = M34::from_pose([0.0, s, 0.0, c], [0.0; 3]);
+        let from_yaw = M34::yaw_about([0.0; 3], theta);
+        for r in 0..3 {
+            for col in 0..3 {
+                assert!((from_q.m[r][col] - from_yaw.m[r][col]).abs() < 1e-6);
+            }
+        }
     }
 
     #[test]

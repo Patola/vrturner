@@ -4,10 +4,10 @@ Smooth turning on the right stick for PC VR games that can't turn on modern
 controllers. It rotates the play space around your head, so the game itself is
 not touched, and the game still receives the stick.
 
-Status: **first version, SteamVR only, used as a probe.** Besides turning, it
-logs whether its play-space changes are the ones in effect, to show how it
-coexists with OVR Advanced Settings and WayVR. A WiVRn/Monado backend comes
-next.
+Status: **early.** Two backends: SteamVR (tested on a Steam Frame in DOOM VFR)
+and WiVRn / Monado (new, not yet tested in a headset). Besides turning, both
+log whether other apps change the play space, to show how they coexist with
+OVR Advanced Settings and WayVR.
 
 ## How it turns
 
@@ -20,11 +20,18 @@ next.
 - A push that is mostly forward or back doesn't start a turn.
 - Pivot: your head. Both the standing and seated play spaces turn, and
   SteamVR's boundary is kept where your real room is.
-- It never saves anything to SteamVR's configuration. It shows its change as a
-  live preview (the same method OVR Advanced Settings uses), and puts the play
-  space back when it exits.
-- A SteamVR recenter that changes the play space drops the accumulated turn,
-  as a recenter means "forward is here now".
+- SteamVR: it never saves anything to SteamVR's configuration. It shows its
+  change as a live preview (the same method OVR Advanced Settings uses), and
+  puts the play space back when it exits. A recenter that changes the play
+  space drops the accumulated turn, as a recenter means "forward is here now".
+- WiVRn / Monado: a headless OpenXR session (no graphics) reads the stick, and
+  libmonado rotates the tracking origins around your head. To every app this
+  is the same as you physically turning: standing, seated and floor-level
+  spaces all turn, and no "reference space changing" events are sent (apps
+  read those as recenters; xrizer-edge resets the game's forward on each one).
+  It updates 250 times a second while turning. On exit it takes out only its
+  own net turn, so changes made by other apps (e.g. a WayVR space drag) are
+  kept.
 
 ## Build
 
@@ -37,21 +44,30 @@ cargo build --release
 
 ## Run
 
-Start SteamVR first, then:
+Start SteamVR, or the WiVRn server with the headset connected, then:
 
 ```bash
 ./target/release/vr-stickturn
 ```
 
-Options: `--speed N` (degrees per second), `--dry-run` (read the stick and log,
-never move the play space), `--reassert` (if another app's play-space change
-replaces ours, show ours again). Ctrl+C quits and puts the play space back.
+It uses SteamVR if SteamVR is running, otherwise WiVRn (found through
+`XR_RUNTIME_JSON`, the active OpenXR runtime, or WiVRn's installed manifest).
+It never starts SteamVR itself.
+
+Options: `--speed N` (degrees per second), `--backend auto|steamvr|wivrn`,
+`--dry-run` (read the stick and log, never move the play space), `--reassert`
+(SteamVR: if another app's play-space change replaces ours, show ours again).
+Ctrl+C quits and puts the play space back.
 
 Each run logs to `~/.local/state/vr-stickturn/run-<UTC time>.log`.
 
-Default stick bindings ship for the Steam Frame, Quest (Touch) and Index
-controllers (`resources/`). SteamVR's binding editor lists the app while it
-runs.
+Stick bindings: on SteamVR, defaults ship for the Steam Frame, Quest (Touch)
+and Index controllers (`resources/`), and SteamVR's binding editor lists the
+app while it runs. On WiVRn the right thumbstick is suggested for the Frame,
+Quest Touch / Touch Plus, Index and Windows MR controller profiles.
+
+Needs, for WiVRn: the OpenXR loader (`libopenxr_loader.so.1`) and a runtime
+with `XR_MND_headless` and libmonado (WiVRn and Monado have both).
 
 ## License
 
