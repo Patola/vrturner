@@ -1,11 +1,32 @@
 # vrturner
 
-Smooth or snap turning on the right stick for PC VR games that can't turn on
-modern controllers, including flatscreen games modded for VR (e.g. with UEVR). It rotates the play space around your head, so the game itself is
-not touched, and the game still receives the stick.
+Smooth or snap turning on the right stick, for any PC VR game, on SteamVR and
+WiVRn. It rotates the play space around your head instead of asking the game
+to turn, so it works the same in every game, needs no mods or per-game
+bindings, and the game itself is not touched.
+
+## What it's for
+
+- **Games that can't turn at all.** Many older VR games were made for room
+  scale and Vive wands and have no stick turning on modern controllers (DOOM
+  VFR, for example). Flatscreen games played in VR through mods such as UEVR
+  often have the same problem.
+- **Games that only snap-turn.** If the game lets you switch its own turning
+  off, vrturner gives it smooth turning instead, at the speed you choose.
+- **Games whose smooth turning is too slow.** vrturner's turn adds to the
+  game's own, so a game that turns at a crawl becomes comfortable; set the
+  speed in vrturner to taste.
+- **Your comfort settings, per game.** Smooth or snap, the speed or the snap
+  angle, and on or off, all remembered per game and changeable from inside
+  the headset.
+
+The game still receives the stick as usual. Games without turning normally
+ignore sideways pushes of the right stick, so the two don't get in each
+other's way; in games that do turn with it, the turns add up.
 
 Status: **early.** Two backends: SteamVR (tested on a Steam Frame in DOOM VFR)
-and WiVRn / Monado (new, not yet tested in a headset). Besides turning, both
+and WiVRn / Monado (tested on a Steam Frame in DOOM VFR and House Flipper VR).
+The Quest 3, and the window in a headset, are not tested yet. Both backends
 log whether other apps change the play space, to show how they coexist with
 OVR Advanced Settings and WayVR.
 
