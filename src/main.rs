@@ -52,7 +52,8 @@ Usage: vrturner [--no-ui] [--speed DEG_PER_SEC] [--backend auto|steamvr|wivrn]
   --dry-run      read the stick and log, but never move the play space
   --reassert     SteamVR: if another app's play-space change replaces ours,
                  show ours again
-  --manifest P   SteamVR action manifest (default: resources/actions.json)
+  --manifest P   SteamVR action manifest (default: $VRTURNER_DATA_DIR, the
+                 installed /usr/share/vrturner, or this source tree's resources)
 
 Push the right stick past 60% sideways to turn; let it back under 40% to stop
 (in snap mode, one step per push). vrturner waits for SteamVR or WiVRn and
@@ -76,6 +77,26 @@ struct Args {
     manifest: String,
 }
 
+/// Where the SteamVR action manifest and its default bindings are:
+/// $VRTURNER_DATA_DIR, else ../share/vrturner next to the binary (installed),
+/// else resources/ two levels up (a build in this source tree's
+/// target/release or target/debug). Relative to the binary, so no build path
+/// is baked into it.
+fn default_manifest() -> String {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Some(d) = std::env::var_os("VRTURNER_DATA_DIR") {
+        dirs.push(PathBuf::from(d));
+    }
+    if let Some(bin) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())) {
+        dirs.push(bin.join("../share/vrturner"));
+        dirs.push(bin.join("../../resources"));
+    }
+    let found = dirs.iter().map(|d| d.join("actions.json")).find(|p| p.exists());
+    let path = found.unwrap_or_else(|| PathBuf::from("/usr/share/vrturner/actions.json"));
+    // SteamVR wants an absolute path without "..".
+    fs::canonicalize(&path).unwrap_or(path).to_string_lossy().into_owned()
+}
+
 fn parse_args() -> Result<Args, String> {
     let mut a = Args {
         no_ui: false,
@@ -83,7 +104,7 @@ fn parse_args() -> Result<Args, String> {
         backend: Backend::Auto,
         dry_run: false,
         reassert: false,
-        manifest: concat!(env!("CARGO_MANIFEST_DIR"), "/resources/actions.json").into(),
+        manifest: default_manifest(),
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -357,9 +378,14 @@ fn main() {
     let _ = turner.join();
 }
 
+unsafe extern "C" {
+    fn vrturner_app_identity();
+}
+
 fn run_window() {
     use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QUrl};
     let mut app = QGuiApplication::new();
+    unsafe { vrturner_app_identity() };
     let mut engine = QQmlApplicationEngine::new();
     if let Some(engine) = engine.as_mut() {
         engine.load(&QUrl::from("qrc:/qt/qml/vrturner/qml/main.qml"));

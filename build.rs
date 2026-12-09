@@ -36,5 +36,6 @@ fn main() {
 
     CxxQtBuilder::new_qml_module(QmlModule::new("vrturner").qml_files(["qml/main.qml"]))
         .files(["src/ui.rs"])
+        .cpp_files(["src/app_identity.cpp"])
         .build();
 }

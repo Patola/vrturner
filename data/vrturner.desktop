@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=vrturner
+GenericName=VR Stick Turning
+Comment=Smooth or snap turning on the right stick for any PC VR game (SteamVR, WiVRn)
+Exec=vrturner
+Icon=vrturner
+Terminal=false
+Categories=Game;
+Keywords=VR;turn;turning;snap;smooth;SteamVR;WiVRn;Monado;OpenXR;OpenVR;
+StartupNotify=true
+StartupWMClass=vrturner

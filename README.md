@@ -75,6 +75,19 @@ runs without a window.
   own net turn, so changes made by other apps (e.g. a WayVR space drag) are
   kept.
 
+## Install
+
+Arch Linux: build and install the package from GitHub's current version
+(it fetches the source itself):
+
+```bash
+cd packaging/arch
+makepkg -si
+```
+
+This installs `vrturner` with a menu entry and icon. Packages for other
+distributions are planned (see [TODO.md](TODO.md)).
+
 ## Build
 
 Needs Rust, a C++ compiler, Qt 6 (`qt6-base` and `qt6-declarative` on Arch)
@@ -90,11 +103,8 @@ cargo build --release
 
 ## Run
 
-Start SteamVR, or the WiVRn server with the headset connected, then:
-
-```bash
-./target/release/vrturner
-```
+Start `vrturner` from the menu, or from a terminal (`./target/release/vrturner`
+in a source build). It can be started before or after SteamVR or WiVRn.
 
 It uses SteamVR if SteamVR is running, otherwise WiVRn (found through
 `XR_RUNTIME_JSON`, the active OpenXR runtime, or WiVRn's installed manifest).
