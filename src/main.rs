@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// vr-stickturn: turn in PC VR games that can't turn, with the right stick.
+// vrturner: turn in PC VR games that can't turn, with the right stick.
 // It rotates the play space around your head; the game is not touched.
 //
 // Two backends: SteamVR (play-space preview through IVRChaperoneSetup) and
@@ -34,10 +34,10 @@ extern "C" fn on_signal(_: i32) {
 }
 
 const USAGE: &str = "\
-vr-stickturn: smooth turning on the right stick for VR games that can't turn
+vrturner: smooth turning on the right stick for VR games that can't turn
 
-Usage: vr-stickturn [--speed DEG_PER_SEC] [--backend auto|steamvr|wivrn]
-                    [--dry-run] [--reassert] [--manifest PATH]
+Usage: vrturner [--speed DEG_PER_SEC] [--backend auto|steamvr|wivrn]
+                [--dry-run] [--reassert] [--manifest PATH]
 
   --speed N      turning speed in degrees per second (default 90)
   --backend B    auto (default): SteamVR if it is running, otherwise WiVRn
@@ -114,7 +114,7 @@ impl Log {
         let dir = std::env::var_os("XDG_STATE_HOME")
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))
-            .map(|d| d.join("vr-stickturn"));
+            .map(|d| d.join("vrturner"));
         let mut log = Log { file: None, path: None, start: Instant::now() };
         if let Some(dir) = dir {
             if fs::create_dir_all(&dir).is_ok() {
@@ -236,7 +236,7 @@ fn main() {
     }
 
     let mut log = Log::open();
-    log!(log, "vr-stickturn {} starting: speed {} deg/s{}{}", env!("CARGO_PKG_VERSION"), args.speed_deg,
+    log!(log, "vrturner {} starting: speed {} deg/s{}{}", env!("CARGO_PKG_VERSION"), args.speed_deg,
         if args.dry_run { ", DRY RUN (play space never moved)" } else { "" },
         if args.reassert { ", reassert on" } else { "" });
     if let Some(p) = &log.path {

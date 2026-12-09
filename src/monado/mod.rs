@@ -128,9 +128,9 @@ impl MonadoBackend {
         let instance = entry
             .create_instance(
                 &xr::ApplicationInfo {
-                    application_name: "vr-stickturn",
+                    application_name: "vrturner",
                     application_version: 1,
-                    engine_name: "vr-stickturn",
+                    engine_name: "vrturner",
                     engine_version: 1,
                     api_version: xr::Version::new(1, 0, 0),
                 },

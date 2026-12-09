@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Thin C layer over the OpenVR C++ API for vr-stickturn's SteamVR backend.
+// Thin C layer over the OpenVR C++ API for vrturner's SteamVR backend.
 // All the turning logic and maths live in Rust; this file only moves data
 // between Rust and OpenVR. Matrices cross the boundary as 12 floats, row-major
 // 3x4 (the layout of vr::HmdMatrix34_t).

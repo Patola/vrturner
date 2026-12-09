@@ -1,7 +1,7 @@
-# vr-stickturn
+# vrturner
 
 Smooth turning on the right stick for PC VR games that can't turn on modern
-controllers. It rotates the play space around your head, so the game itself is
+controllers, including flatscreen games modded for VR (e.g. with UEVR). It rotates the play space around your head, so the game itself is
 not touched, and the game still receives the stick.
 
 Status: **early.** Two backends: SteamVR (tested on a Steam Frame in DOOM VFR)
@@ -39,6 +39,8 @@ Needs Rust and the OpenVR SDK (`openvr` / `openvr-git` on Arch: header
 `openvr/openvr.h` and `libopenvr_api.so`).
 
 ```bash
+git clone https://github.com/Patola/vrturner
+cd vrturner
 cargo build --release
 ```
 
@@ -47,7 +49,7 @@ cargo build --release
 Start SteamVR, or the WiVRn server with the headset connected, then:
 
 ```bash
-./target/release/vr-stickturn
+./target/release/vrturner
 ```
 
 It uses SteamVR if SteamVR is running, otherwise WiVRn (found through
@@ -59,7 +61,7 @@ Options: `--speed N` (degrees per second), `--backend auto|steamvr|wivrn`,
 (SteamVR: if another app's play-space change replaces ours, show ours again).
 Ctrl+C quits and puts the play space back.
 
-Each run logs to `~/.local/state/vr-stickturn/run-<UTC time>.log`.
+Each run logs to `~/.local/state/vrturner/run-<UTC time>.log`.
 
 Stick bindings: on SteamVR, defaults ship for the Steam Frame, Quest (Touch)
 and Index controllers (`resources/`), and SteamVR's binding editor lists the
@@ -71,4 +73,4 @@ with `XR_MND_headless` and libmonado (WiVRn and Monado have both).
 
 ## License
 
-GPL-3.0-or-later.
+GPL-3.0-or-later: see [LICENSE](LICENSE). Source files carry SPDX headers.

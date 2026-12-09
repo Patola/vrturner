@@ -13,8 +13,8 @@
     }
   },
   "controller_type": "oculus_touch",
-  "description": "Right stick turns (vr-stickturn default)",
-  "name": "vr-stickturn default",
+  "description": "Right stick turns (vrturner default)",
+  "name": "vrturner default",
   "options": {},
   "simulated_actions": []
 }
