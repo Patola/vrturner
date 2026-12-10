@@ -73,7 +73,9 @@ runs without a window.
   read those as recenters; xrizer-edge resets the game's forward on each one).
   It updates 250 times a second while turning. On exit it takes out only its
   own net turn, so changes made by other apps (e.g. a WayVR space drag) are
-  kept.
+  kept. With `OXR_RECENTER_STAGE` set (games' room-scale space then follows
+  recenters), vrturner still measures your head against the fixed room, so
+  the pivot stays your head after a recenter.
 
 ## Install
 

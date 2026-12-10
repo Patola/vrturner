@@ -378,6 +378,11 @@ impl MonadoBackend {
         if !flags.contains(xr::ViewStateFlags::ORIENTATION_VALID) {
             return Err("the runtime has no valid eye orientations yet".into());
         }
+        // An idle headset can report all-zero orientations marked valid.
+        let unit = |q: &xr::Quaternionf| ((q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w) - 1.0).abs() < 0.01;
+        if !views.iter().all(|v| unit(&v.pose.orientation)) {
+            return Err("the runtime's eye orientations aren't valid (headset idle?)".into());
+        }
         Ok(views
             .iter()
             .map(|v| {
@@ -405,6 +410,28 @@ impl MonadoBackend {
         }
         let p = loc.pose.position;
         Ok(Some(self.stage_offset()?.apply([p.x, p.y, p.z])))
+    }
+
+    /// The headset pose (position and orientation) in the runtime's root
+    /// space. None while it isn't tracked.
+    pub fn head_pose_root(&self) -> Result<Option<M34>, String> {
+        let now = self.instance.now().map_err(xr_err("reading the time"))?;
+        let loc = self.view.locate(&self.stage, now).map_err(xr_err("locating the headset"))?;
+        let valid = xr::SpaceLocationFlags::POSITION_VALID | xr::SpaceLocationFlags::ORIENTATION_VALID;
+        if !loc.location_flags.contains(valid) {
+            return Ok(None);
+        }
+        let (o, p) = (loc.pose.orientation, loc.pose.position);
+        Ok(Some(self.stage_offset()?.mul(&M34::from_pose([o.x, o.y, o.z, o.w], [p.x, p.y, p.z]))))
+    }
+
+    /// Where a reference space sits in the root space. LOCAL and LOCAL_FLOOR
+    /// move when the runtime recenters.
+    pub fn space_offset(&self, ty: ReferenceSpaceType) -> Result<M34, String> {
+        self.mnd
+            .get_reference_space_offset(ty)
+            .map(|p| pose_to_m34(&p))
+            .map_err(|e| format!("reading the {ty:?} offset: {e:?}"))
     }
 }
 

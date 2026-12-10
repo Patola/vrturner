@@ -29,6 +29,10 @@ use turn::Dir;
 
 pub(crate) static QUIT: AtomicBool = AtomicBool::new(false);
 
+/// OXR_RECENTER_STAGE was set when vrturner started (and was cleared for
+/// vrturner's own process); see main().
+static RECENTER_STAGE_CLEARED: AtomicBool = AtomicBool::new(false);
+
 unsafe extern "C" {
     fn signal(signum: i32, handler: usize) -> usize;
 }
@@ -344,6 +348,16 @@ fn steamvr_running() -> bool {
 }
 
 fn main() {
+    // OXR_RECENTER_STAGE makes Monado hand every app LOCAL_FLOOR when it asks
+    // for the room-scale (STAGE) space, so "STAGE" then moves with each
+    // recenter. vrturner measures the head against STAGE as the fixed room to
+    // find the turn's pivot; with the swap, every recenter would shift the
+    // pivot away from the head. Games keep the setting: only vrturner's own
+    // OpenXR session ignores it. Done first, before any other thread exists.
+    if std::env::var_os("OXR_RECENTER_STAGE").is_some() {
+        unsafe { std::env::remove_var("OXR_RECENTER_STAGE") };
+        RECENTER_STAGE_CLEARED.store(true, Ordering::SeqCst);
+    }
     let args = match parse_args() {
         Ok(a) => a,
         Err(e) => {
@@ -786,6 +800,36 @@ impl EyeWatch {
     }
 }
 
+/// A pose for the log: position in metres and yaw in degrees.
+fn fmt_pose(m: &M34) -> String {
+    let t = m.translation();
+    format!("({:+.2}, {:+.2}, {:+.2}) yaw {:+.0}", t[0], t[1], t[2], m.yaw().to_degrees())
+}
+
+/// Logs where the standing (LOCAL) and room (STAGE) spaces are, and the head
+/// in the root space and relative to LOCAL. A recenter moves LOCAL to the
+/// head; this shows where it went.
+fn log_spaces(log: &mut Log, be: &monado::MonadoBackend, why: &str) {
+    use libmonado::ReferenceSpaceType as R;
+    let local = be.space_offset(R::Local);
+    let stage = be.space_offset(R::Stage);
+    let head = be.head_pose_root();
+    let f = |r: &Result<M34, String>| match r {
+        Ok(m) => fmt_pose(m),
+        Err(e) => e.clone(),
+    };
+    let head_s = match &head {
+        Ok(Some(h)) => fmt_pose(h),
+        Ok(None) => "not tracked".into(),
+        Err(e) => e.clone(),
+    };
+    let in_local = match (&local, &head) {
+        (Ok(l), Ok(Some(h))) => fmt_pose(&l.inverse_rigid().mul(h)),
+        _ => "-".into(),
+    };
+    log!(log, "spaces ({why}): LOCAL at {}, STAGE at {}; head at {head_s} (in LOCAL: {in_local})", f(&local), f(&stage));
+}
+
 /// WiVRn / Monado: turns until the runtime closes our session. Err if it
 /// can't connect.
 fn run_wivrn(args: &Args, log: &mut Log) -> Result<(), String> {
@@ -806,6 +850,9 @@ fn run_wivrn(args: &Args, log: &mut Log) -> Result<(), String> {
     let mut be = MonadoBackend::connect(&json).map_err(|e| format!("WiVRn/Monado: {e}"))?;
     log!(log, "backend: WiVRn / Monado (turning by rotating the tracking origins); runtime {}", json.display());
     log!(log, "headset (runtime's name): {}", be.system_name);
+    if RECENTER_STAGE_CLEARED.load(Ordering::SeqCst) {
+        log!(log, "OXR_RECENTER_STAGE is set: games' room-scale space follows recenters; vrturner measures against the fixed room");
+    }
     log!(log, "Frame controller extension: {}; stick suggested for: {}",
         if be.frame_ext { "enabled" } else { "not offered by the runtime" }, be.accepted_profiles.join(", "));
     let system_name = be.system_name.clone();
@@ -845,6 +892,10 @@ fn run_wivrn(args: &Args, log: &mut Log) -> Result<(), String> {
     let mut next_game_check = Instant::now();
     let mut session_ended = false;
     let mut eye_watch = EyeWatch::new();
+    // The head's last pose in the root space, to catch it jumping (a recenter
+    // that moves the tracking itself, not just the LOCAL space).
+    let mut last_head: Option<(Instant, M34)> = None;
+    let mut pivot_logged = false;
 
     while !QUIT.load(Ordering::SeqCst) {
         let ev = match be.poll_events() {
@@ -879,6 +930,24 @@ fn run_wivrn(args: &Args, log: &mut Log) -> Result<(), String> {
         }
 
         eye_watch.tick(log, &be);
+
+        if be.running() {
+            if let Ok(Some(h)) = be.head_pose_root() {
+                if last_head.is_none() {
+                    log_spaces(log, &be, "start");
+                }
+                if let Some((t, prev)) = last_head {
+                    let ms = (now - t).as_millis();
+                    let d = h.translation().iter().zip(prev.translation()).map(|(a, b)| (a - b) * (a - b)).sum::<f32>().sqrt();
+                    let dyaw = angle_diff(h.yaw(), prev.yaw()).to_degrees();
+                    // Faster than a head moves: 0.3 m or 30 deg in under 0.1 s.
+                    if ms < 100 && (d > 0.3 || dyaw.abs() > 30.0) {
+                        log!(log, "head JUMPED {d:.2} m, {dyaw:+.0} deg in {ms} ms: from {} to {}", fmt_pose(&prev), fmt_pose(&h));
+                    }
+                }
+                last_head = Some((now, h));
+            }
+        }
 
         if !be.focused() {
             was_focused = false;
@@ -936,15 +1005,23 @@ fn run_wivrn(args: &Args, log: &mut Log) -> Result<(), String> {
                 if space_events > 0 {
                     log!(log, "{space_events} reference-space change event(s) from the runtime or other apps");
                     space_events = 0;
+                    log_spaces(log, &be, "after the change");
                 }
             }
         } else {
             next_check = now + Duration::from_millis(300);
         }
 
+        if !step.turning() {
+            pivot_logged = false;
+        }
         if theta != 0.0 && !args.dry_run {
             match be.head_root() {
                 Ok(Some(head)) => {
+                    if !pivot_logged {
+                        log!(log, "pivot: head at ({:+.2}, {:+.2}, {:+.2})", head[0], head[1], head[2]);
+                        pivot_logged = true;
+                    }
                     let m = origin_turn(head, theta);
                     match be.transform_origins(&m) {
                         Ok(written) => {
