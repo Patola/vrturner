@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Every push and pull request: build, test and package vrturner for Arch
-# Linux in a clean Arch container, so a missing dependency in the PKGBUILD
-# shows up here. A tag vX.Y.Z also publishes a GitHub release with the
-# package, its PKGBUILD (checksum filled in) and the CHANGELOG.md section
-# for that version.
+# Linux, Debian 13, Ubuntu 24.04 and 26.04, and Fedora 45, each in a clean
+# container of that distribution. Then install each package in another clean
+# container and open the window on a virtual display, so a missing
+# dependency fails here. The packages and window pictures are kept as
+# workflow artifacts.
+#
+# A tag vX.Y.Z also publishes a GitHub release with every package, the Arch
+# PKGBUILD (checksum filled in), SHA256SUMS, and the CHANGELOG.md section for
+# that version as its notes.
 #
 # To release: set the version in Cargo.toml (and Cargo.lock), add a
 # "## X.Y.Z" section to CHANGELOG.md, commit, then push the tag vX.Y.Z.
@@ -21,6 +26,15 @@ on:
 permissions:
   contents: read
 
+# Plain git, not actions/checkout: this repository uses SHA-256 object IDs,
+# which git clone detects by itself.
+env:
+  CHECKOUT: |
+    git clone --quiet "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" src
+    git -C src fetch --quiet --tags origin "$GITHUB_REF"
+    git -C src checkout --quiet --detach "$GITHUB_SHA"
+    git -C src log -1 --format='%H %s'
+
 jobs:
   arch:
     name: Arch Linux package
@@ -29,29 +43,90 @@ jobs:
     steps:
       - name: Install the tools (the package's own dependencies come from the PKGBUILD)
         run: pacman -Syu --noconfirm --needed base-devel git
-
-      # Plain git, not actions/checkout: this repository uses SHA-256 object
-      # IDs, which git clone detects by itself.
       - name: Check out
-        run: |
-          git clone --quiet "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" src
-          cd src
-          git fetch --quiet --tags origin "$GITHUB_REF"
-          git checkout --quiet --detach "$GITHUB_SHA"
-          git log -1 --format='%H %s'
-
+        run: eval "$CHECKOUT"
       - name: Build, test and package
         run: src/packaging/arch/release/ci-build.sh src dist
-
       - uses: actions/upload-artifact@v7
         with:
-          name: arch-package
+          name: pkg-arch
           path: dist/
           if-no-files-found: error
 
+  deb:
+    name: ${{ matrix.name }} package
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Debian 13, image: 'debian:13', id: debian13 }
+          - { name: Ubuntu 24.04, image: 'ubuntu:24.04', id: ubuntu24.04 }
+          - { name: Ubuntu 26.04, image: 'ubuntu:26.04', id: ubuntu26.04 }
+    steps:
+      - name: Install git
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends git ca-certificates >/dev/null
+      - name: Check out
+        run: eval "$CHECKOUT"
+      - name: Build, test and package
+        run: src/packaging/deb/build-deb.sh src dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-${{ matrix.id }}
+          path: dist/
+          if-no-files-found: error
+
+  fedora:
+    name: Fedora 45 package
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Install git
+        run: dnf -y -q install git
+      - name: Check out
+        run: eval "$CHECKOUT"
+      - name: Build, test and package
+        run: src/packaging/rpm/build-rpm.sh src dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-fedora45
+          path: dist/
+          if-no-files-found: error
+
+  smoke:
+    name: Install and open on ${{ matrix.name }}
+    needs: [arch, deb, fedora]
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Arch Linux, image: 'archlinux:latest', id: arch, git: 'pacman -Syu --noconfirm --needed git', glob: '*.pkg.tar.zst' }
+          - { name: Debian 13, image: 'debian:13', id: debian13, git: 'apt-get update -qq && apt-get install -y -qq git ca-certificates', glob: '*.deb' }
+          - { name: Ubuntu 24.04, image: 'ubuntu:24.04', id: ubuntu24.04, git: 'apt-get update -qq && apt-get install -y -qq git ca-certificates', glob: '*.deb' }
+          - { name: Ubuntu 26.04, image: 'ubuntu:26.04', id: ubuntu26.04, git: 'apt-get update -qq && apt-get install -y -qq git ca-certificates', glob: '*.deb' }
+          - { name: Fedora 45, image: 'registry.fedoraproject.org/fedora:45', id: fedora45, git: 'dnf -y -q install git', glob: '*.rpm' }
+    steps:
+      - name: Install git
+        run: ${{ matrix.git }}
+      - name: Check out
+        run: eval "$CHECKOUT"
+      - uses: actions/download-artifact@v8
+        with:
+          name: pkg-${{ matrix.id }}
+          path: pkg
+      - name: Install the package and open the window
+        run: src/packaging/smoke-test.sh "$(ls pkg/${{ matrix.glob }} | head -n1)" "window-${{ matrix.id }}.png"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: window-${{ matrix.id }}
+          path: window-${{ matrix.id }}.png
+
   release:
     name: GitHub release
-    needs: arch
+    needs: [arch, deb, fedora, smoke]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -59,17 +134,21 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: arch-package
+          pattern: pkg-*
           path: dist
-
+          merge-multiple: true
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ls -l dist
+          cd dist
+          rm -f SHA256SUMS
+          sha256sum -- *.pkg.tar.zst *.deb *.rpm PKGBUILD > SHA256SUMS
+          ls -l
+          cat SHA256SUMS
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "vrturner ${GITHUB_REF_NAME#v}" \
-            --notes-file dist/release-notes.md \
-            dist/*.pkg.tar.zst dist/PKGBUILD dist/SHA256SUMS
+            --notes-file release-notes.md \
+            -- *.pkg.tar.zst *.deb *.rpm PKGBUILD SHA256SUMS

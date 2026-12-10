@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Builds the small C++ layer over OpenVR (src/steamvr/shim.cpp) and links
-// the system libopenvr_api, then lets CXX-Qt build the window's QML module
+// libopenvr_api, then lets CXX-Qt build the window's QML module
 // (qml/main.qml, src/ui.rs) against the system Qt 6.
+//
+// OpenVR: the system's shared libopenvr_api by default. With
+// OPENVR_STATIC_DIR=<prefix>, a static libopenvr_api from <prefix>/lib with
+// headers in <prefix>/include/openvr instead, for distributions that have no
+// OpenVR package or an old one (packaging/openvr/build-static.sh makes it).
 
 use std::env;
 use std::path::PathBuf;
@@ -22,16 +27,28 @@ fn main() {
     let obj = out.join("shim.o");
     let lib = out.join("libsvrshim.a");
 
-    run(Command::new(&cxx)
-        .args(["-std=c++17", "-O2", "-fPIC", "-Wall", "-Wextra", "-c", src, "-o"])
-        .arg(&obj));
+    let openvr_static = env::var_os("OPENVR_STATIC_DIR").map(PathBuf::from);
+    let mut compile = Command::new(&cxx);
+    compile.args(["-std=c++17", "-O2", "-fPIC", "-Wall", "-Wextra"]);
+    if let Some(dir) = &openvr_static {
+        compile.arg(format!("-I{}", dir.join("include").display()));
+    }
+    run(compile.args(["-c", src, "-o"]).arg(&obj));
     run(Command::new("ar").arg("crs").arg(&lib).arg(&obj));
 
     println!("cargo:rerun-if-changed={src}");
     println!("cargo:rerun-if-env-changed=CXX");
+    println!("cargo:rerun-if-env-changed=OPENVR_STATIC_DIR");
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-lib=static=svrshim");
-    println!("cargo:rustc-link-lib=dylib=openvr_api");
+    match &openvr_static {
+        Some(dir) => {
+            println!("cargo:rustc-link-search=native={}", dir.join("lib").display());
+            println!("cargo:rustc-link-lib=static=openvr_api");
+            println!("cargo:rustc-link-lib=dylib=dl");
+        }
+        None => println!("cargo:rustc-link-lib=dylib=openvr_api"),
+    }
     println!("cargo:rustc-link-lib=dylib=stdc++");
 
     CxxQtBuilder::new_qml_module(QmlModule::new("vrturner").qml_files(["qml/main.qml"]))
