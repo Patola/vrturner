@@ -77,15 +77,25 @@ runs without a window.
 
 ## Install
 
-Arch Linux: build and install the package from GitHub's current version
-(it fetches the source itself):
+Arch Linux: download the package from the
+[latest release](https://github.com/Patola/vrturner/releases/latest) and
+install it:
+
+```bash
+sudo pacman -U vrturner-*-x86_64.pkg.tar.zst
+```
+
+Or build the latest development version as `vrturner-git` (it fetches the
+source from GitHub itself):
 
 ```bash
 cd packaging/arch
 makepkg -si
 ```
 
-This installs `vrturner` with a menu entry and icon. Packages for other
+Either installs `vrturner` with a menu entry and icon. Every push is built,
+tested and packaged by GitHub Actions in a clean Arch Linux container; a
+`vX.Y.Z` tag publishes a release (see `.github/workflows/package.yml`). Packages for other
 distributions are planned (see [TODO.md](TODO.md)).
 
 ## Build

@@ -22,9 +22,13 @@ options=('!lto')
 source=("$_pkgname::git+$url.git")
 sha256sums=('SKIP')
 
+# 0.1.0.rN.gHASH: N commits after release 0.1.0 (r-count.hash before any tag).
 pkgver() {
   cd "$_pkgname"
-  printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+  ( set -o pipefail
+    git describe --long --tags --abbrev=7 2>/dev/null | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g' ||
+    printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+  )
 }
 
 prepare() {
@@ -57,5 +61,5 @@ package() {
     install -Dm644 "data/icons/hicolor/${size}x${size}/apps/vrturner.png" \
       "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/vrturner.png"
   done
-  install -Dm644 README.md "$pkgdir/usr/share/doc/$_pkgname/README.md"
+  install -Dm644 README.md CHANGELOG.md -t "$pkgdir/usr/share/doc/$_pkgname/"
 }

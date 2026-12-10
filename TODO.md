@@ -3,6 +3,9 @@
 ## Packaging
 
 - [x] Arch Linux: `packaging/arch/PKGBUILD` (`vrturner-git`, built from GitHub).
+- [x] CI: GitHub Actions builds, tests and packages every push in an Arch
+      container; a `vX.Y.Z` tag publishes a release with the package
+      (`packaging/arch/release/PKGBUILD`).
 - [ ] Publish `vrturner-git` to the AUR.
 - [ ] Ubuntu 24.04
 - [ ] Ubuntu 26.04
