@@ -112,6 +112,33 @@ fn m34_to_pose(m: &M34) -> Pose {
     }
 }
 
+/// One eye as the runtime places it relative to the head.
+pub struct Eye {
+    /// Where the eye looks, relative to the head's forward: degrees to the
+    /// right and up, and the eye's whole rotation (including roll).
+    pub right_deg: f32,
+    pub up_deg: f32,
+    pub total_deg: f32,
+    /// Offset from the head, metres.
+    pub pos: [f32; 3],
+    /// Field of view, degrees: left, right, up, down edges (left and down
+    /// negative).
+    pub fov: [f32; 4],
+}
+
+/// Direction an eye rotated by `q` (x, y, z, w) looks, relative to the
+/// head's forward (-Z, Y up): degrees right, degrees up, and the whole
+/// rotation angle.
+pub fn eye_angles(q: [f32; 4]) -> (f32, f32, f32) {
+    let r = M34::from_pose(q, [0.0; 3]);
+    // forward = R * (0, 0, -1)
+    let f = [-r.m[0][2], -r.m[1][2], -r.m[2][2]];
+    let right = f[0].atan2(-f[2]).to_degrees();
+    let up = f[1].atan2((f[0] * f[0] + f[2] * f[2]).sqrt()).to_degrees();
+    let total = (2.0 * q[3].abs().min(1.0).acos()).to_degrees();
+    (right, up, total)
+}
+
 pub struct MonadoBackend {
     // Declared first so they are dropped before the session and instance.
     stick: xr::Action<xr::Vector2f>,
@@ -227,6 +254,10 @@ impl MonadoBackend {
         })
     }
 
+    pub fn running(&self) -> bool {
+        self.running
+    }
+
     pub fn focused(&self) -> bool {
         self.focused
     }
@@ -336,6 +367,34 @@ impl MonadoBackend {
         None
     }
 
+    /// The two eyes as the runtime gives them to every app: rotation, offset
+    /// and field of view, relative to the head. Needs the session running.
+    pub fn eyes(&self) -> Result<Vec<Eye>, String> {
+        let now = self.instance.now().map_err(xr_err("reading the time"))?;
+        let (flags, views) = self
+            .session
+            .locate_views(xr::ViewConfigurationType::PRIMARY_STEREO, now, &self.view)
+            .map_err(xr_err("locating the eyes"))?;
+        if !flags.contains(xr::ViewStateFlags::ORIENTATION_VALID) {
+            return Err("the runtime has no valid eye orientations yet".into());
+        }
+        Ok(views
+            .iter()
+            .map(|v| {
+                let o = v.pose.orientation;
+                let (right_deg, up_deg, total_deg) = eye_angles([o.x, o.y, o.z, o.w]);
+                let p = v.pose.position;
+                Eye {
+                    right_deg,
+                    up_deg,
+                    total_deg,
+                    pos: [p.x, p.y, p.z],
+                    fov: [v.fov.angle_left, v.fov.angle_right, v.fov.angle_up, v.fov.angle_down].map(f32::to_degrees),
+                }
+            })
+            .collect())
+    }
+
     /// The headset position in the runtime's root space (what the offsets are
     /// relative to): locate it in STAGE, then apply the STAGE offset.
     pub fn head_root(&self) -> Result<Option<[f32; 3]>, String> {
@@ -346,5 +405,30 @@ impl MonadoBackend {
         }
         let p = loc.pose.position;
         Ok(Some(self.stage_offset()?.apply([p.x, p.y, p.z])))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::eye_angles;
+
+    fn yaw_quat(deg: f32) -> [f32; 4] {
+        // rotation about +Y (counter-clockwise seen from above = to the left)
+        let h = deg.to_radians() / 2.0;
+        [0.0, h.sin(), 0.0, h.cos()]
+    }
+
+    #[test]
+    fn eye_angles_name_the_direction() {
+        let (r, u, t) = eye_angles([0.0, 0.0, 0.0, 1.0]);
+        assert!(r.abs() < 1e-4 && u.abs() < 1e-4 && t.abs() < 1e-3);
+        // An eye turned 10 deg to the left (canted outwards, left eye).
+        let (r, u, t) = eye_angles(yaw_quat(10.0));
+        assert!((r + 10.0).abs() < 1e-3, "{r}");
+        assert!(u.abs() < 1e-3 && (t - 10.0).abs() < 1e-3);
+        // Pitched up 5 deg: rotation about +X.
+        let h = 5f32.to_radians() / 2.0;
+        let (r, u, _) = eye_angles([h.sin(), 0.0, 0.0, h.cos()]);
+        assert!(r.abs() < 1e-3 && (u - 5.0).abs() < 1e-3, "{u}");
     }
 }

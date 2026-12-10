@@ -440,9 +440,45 @@ fn turner_main(args: &Args) {
 }
 
 /// SteamVR: turns until SteamVR quits. Err if it can't connect.
+/// The manifest path to give SteamVR. On Linux SteamVR runs inside Steam's
+/// runtime container, where the system's /usr is not /usr: a manifest in
+/// /usr/share/vrturner is "file not found" to SteamVR, and with no actions
+/// there is no stick. The home directory is always shared with the
+/// container, so a manifest outside it is copied (with its default bindings)
+/// to ~/.local/share/vrturner/steamvr/ and that copy is used.
+fn manifest_for_steamvr(manifest: &str) -> Result<String, String> {
+    let home = std::env::var_os("HOME").map(PathBuf::from).ok_or("HOME is not set")?;
+    let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".local/share"));
+    manifest_under_home(manifest, &home, &data)
+}
+
+fn manifest_under_home(manifest: &str, home: &std::path::Path, data: &std::path::Path) -> Result<String, String> {
+    let src = PathBuf::from(manifest);
+    if src.starts_with(home) {
+        return Ok(manifest.to_string());
+    }
+    let dst_dir = data.join("vrturner/steamvr");
+    fs::create_dir_all(&dst_dir).map_err(|e| format!("creating {}: {e}", dst_dir.display()))?;
+    let src_dir = src.parent().ok_or("manifest has no directory")?;
+    let entries = fs::read_dir(src_dir).map_err(|e| format!("reading {}: {e}", src_dir.display()))?;
+    for e in entries.flatten() {
+        let path = e.path();
+        if path.extension().is_some_and(|x| x == "json") {
+            let to = dst_dir.join(e.file_name());
+            let same = fs::read(&path).ok() == fs::read(&to).ok();
+            if !same {
+                fs::copy(&path, &to).map_err(|err| format!("copying {}: {err}", path.display()))?;
+            }
+        }
+    }
+    let name = src.file_name().ok_or("manifest has no file name")?;
+    Ok(dst_dir.join(name).to_string_lossy().into_owned())
+}
+
 fn run_steamvr(args: &Args, log: &mut Log) -> Result<(), String> {
-    let vr = SteamVr::connect(&args.manifest).map_err(|e| format!("SteamVR: {e}"))?;
-    log!(log, "backend: SteamVR (overlay app; manifest {})", args.manifest);
+    let manifest = manifest_for_steamvr(&args.manifest).map_err(|e| format!("SteamVR action manifest: {e}"))?;
+    let vr = SteamVr::connect(&manifest).map_err(|e| format!("SteamVR ({manifest}): {e}"))?;
+    log!(log, "backend: SteamVR (overlay app; manifest {manifest})");
     let headset = vr.device_summary(0);
     log!(log, "headset: {headset}");
     set_live(|l| {
@@ -546,7 +582,10 @@ fn run_steamvr(args: &Args, log: &mut Log) -> Result<(), String> {
             }
             Err(code) => {
                 if !stick_error_logged {
-                    log!(log, "reading the stick failed: EVRInputError {code}");
+                    // 3 = InvalidHandle: SteamVR doesn't know our actions,
+                    // usually because it couldn't read the action manifest.
+                    log!(log, "reading the stick failed: EVRInputError {code}{}",
+                        if code == 3 { " (SteamVR has no actions for vrturner: it couldn't load the action manifest; see vrserver.txt for \"Error loading action manifest\")" } else { "" });
                     stick_error_logged = true;
                 }
                 None
@@ -610,6 +649,143 @@ fn run_steamvr(args: &Args, log: &mut Log) -> Result<(), String> {
 
 // ---------------------------------------------------------------- WiVRn / Monado
 
+/// Watches where the runtime puts the eyes, for the log: whether they are
+/// canted (rotated outwards) and whether the field of view changes while
+/// running. Either can make games look distorted: many games assume parallel
+/// eyes, and many read the field of view once (OpenVR games through xrizer
+/// ask for the projection when they start, while xrizer hands the compositor
+/// the current one with every frame).
+struct EyeWatch {
+    first: Option<Instant>,
+    next_sample: Instant,
+    tries: u32,
+    samples: u32,
+    /// Per eye: min and max of [right, up, rotation, fov left, right, up, down].
+    lo: [[f32; 7]; 2],
+    hi: [[f32; 7]; 2],
+    /// The spread last reported, and when the next report may come.
+    reported_spread: f32,
+    next_report: Instant,
+}
+
+const EYE_NAMES: [&str; 7] = ["looks right", "looks up", "rotation", "fov left", "fov right", "fov up", "fov down"];
+
+impl EyeWatch {
+    fn new() -> Self {
+        let now = Instant::now();
+        EyeWatch {
+            first: None,
+            next_sample: now,
+            tries: 0,
+            samples: 0,
+            lo: [[f32::INFINITY; 7]; 2],
+            hi: [[f32::NEG_INFINITY; 7]; 2],
+            reported_spread: 0.0,
+            next_report: now,
+        }
+    }
+
+    fn values(e: &monado::Eye) -> [f32; 7] {
+        [e.right_deg, e.up_deg, e.total_deg, e.fov[0], e.fov[1], e.fov[2], e.fov[3]]
+    }
+
+    fn add(&mut self, eyes: &[monado::Eye]) {
+        for (i, e) in eyes.iter().take(2).enumerate() {
+            for (k, v) in Self::values(e).into_iter().enumerate() {
+                self.lo[i][k] = self.lo[i][k].min(v);
+                self.hi[i][k] = self.hi[i][k].max(v);
+            }
+        }
+        self.samples += 1;
+    }
+
+    /// The largest change of any angle, in degrees, and what it was.
+    fn spread(&self) -> (f32, String) {
+        let mut best = (0.0f32, String::new());
+        for i in 0..2 {
+            for k in 0..7 {
+                let d = self.hi[i][k] - self.lo[i][k];
+                if d > best.0 {
+                    best = (d, format!("{} eye {}", ["left", "right"][i], EYE_NAMES[k]));
+                }
+            }
+        }
+        best
+    }
+
+    /// Samples ten times a second while the session runs; logs the first
+    /// sample in full, then how much the eyes moved.
+    fn tick(&mut self, log: &mut Log, be: &monado::MonadoBackend) {
+        let now = Instant::now();
+        if now < self.next_sample || !be.running() {
+            return;
+        }
+        self.next_sample = now + Duration::from_millis(100);
+        let eyes = match be.eyes() {
+            Ok(e) => e,
+            Err(e) => {
+                // Not valid for the first frames; say so only if it lasts.
+                self.tries += 1;
+                if self.first.is_none() && self.tries == 100 {
+                    log!(log, "eye geometry: {e}");
+                }
+                return;
+            }
+        };
+        if self.first.is_none() {
+            self.first = Some(now);
+            self.next_report = now + Duration::from_secs(20);
+            Self::log_first(log, &eyes);
+        }
+        self.add(&eyes);
+        if now >= self.next_report {
+            let (spread, _) = self.spread();
+            if self.samples > 0 && (self.reported_spread == 0.0 || spread > self.reported_spread + 0.1) {
+                self.report(log);
+                self.reported_spread = spread.max(1e-6);
+            }
+            self.next_report = now + Duration::from_secs(120);
+        }
+    }
+
+    fn log_first(log: &mut Log, eyes: &[monado::Eye]) {
+        for (i, e) in eyes.iter().enumerate() {
+            log!(log, "eye {}: looks {:+.2} deg right, {:+.2} deg up (rotation {:.2} deg); offset ({:+.4}, {:+.4}, {:+.4}) m; \
+                       fov left {:+.2}, right {:+.2}, up {:+.2}, down {:+.2} deg",
+                ["left", "right"].get(i).unwrap_or(&"?"),
+                e.right_deg, e.up_deg, e.total_deg, e.pos[0], e.pos[1], e.pos[2], e.fov[0], e.fov[1], e.fov[2], e.fov[3]);
+        }
+        let max = eyes.iter().map(|e| e.total_deg).fold(0.0f32, f32::max);
+        if max > 0.5 {
+            log!(log, "eyes are CANTED (rotated up to {max:.1} deg from the head's forward). Games that assume \
+                       parallel eyes can look distorted or doubled on this headset; Monado can hand a game \
+                       parallel eyes with the Steam launch option: OXR_PARALLEL_VIEWS=1 %command%");
+        } else {
+            let quirk = std::env::var_os("OXR_PARALLEL_VIEWS").is_some();
+            log!(log, "eyes are parallel{}",
+                if quirk { " (OXR_PARALLEL_VIEWS is set for vrturner, so this is after Monado's parallel-views quirk)" } else { "" });
+        }
+    }
+
+    /// How much the eyes moved since the first sample.
+    fn report(&self, log: &mut Log) {
+        let secs = self.first.map(|t| t.elapsed().as_secs()).unwrap_or(0);
+        for i in 0..2 {
+            let parts: Vec<String> = (0..7)
+                .map(|k| format!("{} {:+.2}..{:+.2}", EYE_NAMES[k], self.lo[i][k], self.hi[i][k]))
+                .collect();
+            log!(log, "{} eye over {secs} s ({} samples): {}", ["left", "right"][i], self.samples, parts.join(", "));
+        }
+        let (spread, what) = self.spread();
+        if spread > 0.2 {
+            log!(log, "eye geometry CHANGES while running (up to {spread:.2} deg, {what}). Games that read the \
+                       field of view once render with a stale one, and the view swims or looks distorted");
+        } else {
+            log!(log, "eye geometry steady (largest change {spread:.2} deg)");
+        }
+    }
+}
+
 /// WiVRn / Monado: turns until the runtime closes our session. Err if it
 /// can't connect.
 fn run_wivrn(args: &Args, log: &mut Log) -> Result<(), String> {
@@ -668,6 +844,7 @@ fn run_wivrn(args: &Args, log: &mut Log) -> Result<(), String> {
     let mut next_check = Instant::now();
     let mut next_game_check = Instant::now();
     let mut session_ended = false;
+    let mut eye_watch = EyeWatch::new();
 
     while !QUIT.load(Ordering::SeqCst) {
         let ev = match be.poll_events() {
@@ -700,6 +877,8 @@ fn run_wivrn(args: &Args, log: &mut Log) -> Result<(), String> {
             let name = app.clone().unwrap_or_default();
             set_game(log, app.map(|a| format!("openxr:{a}")), name);
         }
+
+        eye_watch.tick(log, &be);
 
         if !be.focused() {
             was_focused = false;
@@ -795,6 +974,10 @@ fn run_wivrn(args: &Args, log: &mut Log) -> Result<(), String> {
         std::thread::sleep(Duration::from_millis(if step.turning() { 4 } else { 15 }));
     }
 
+    if eye_watch.samples > 0 {
+        eye_watch.report(log);
+    }
+
     // Take out only our own net turn, so changes other apps made are kept.
     if !args.dry_run && ours != M34::IDENTITY {
         match be.transform_origins(&ours.inverse_rigid()) {
@@ -822,6 +1005,44 @@ mod tests {
     }
 
     /// The only test touching the shared settings, so it can't race another.
+    #[test]
+    fn eye_watch_finds_the_largest_change() {
+        let eye = |fov_l: f32| monado::Eye { right_deg: 0.0, up_deg: 0.0, total_deg: 0.0, pos: [0.0; 3], fov: [fov_l, 40.0, 45.0, -45.0] };
+        let mut w = EyeWatch::new();
+        w.add(&[eye(-50.0), eye(-40.0)]);
+        w.add(&[eye(-50.1), eye(-40.0)]);
+        let (d, what) = w.spread();
+        assert!((d - 0.1).abs() < 1e-4, "{d}");
+        assert_eq!(what, "left eye fov left");
+        w.add(&[eye(-50.0), eye(-41.5)]);
+        let (d, what) = w.spread();
+        assert!((d - 1.5).abs() < 1e-4 && what == "right eye fov left", "{d} {what}");
+    }
+
+    #[test]
+    fn manifest_outside_home_is_copied_with_its_bindings() {
+        let base = std::env::temp_dir().join(format!("vrturner-test-{}", std::process::id()));
+        let (sys, home) = (base.join("usr/share/vrturner"), base.join("home"));
+        fs::create_dir_all(&sys).unwrap();
+        fs::create_dir_all(&home).unwrap();
+        fs::write(sys.join("actions.json"), "{}").unwrap();
+        fs::write(sys.join("bindings_x.json"), "[1]").unwrap();
+        fs::write(sys.join("README"), "not json").unwrap();
+        let data = home.join(".local/share");
+        let got = manifest_under_home(sys.join("actions.json").to_str().unwrap(), &home, &data).unwrap();
+        let dir = data.join("vrturner/steamvr");
+        assert_eq!(got, dir.join("actions.json").to_str().unwrap());
+        assert_eq!(fs::read_to_string(dir.join("bindings_x.json")).unwrap(), "[1]");
+        assert!(!dir.join("README").exists());
+        // A changed binding is refreshed; a manifest already in home is used as is.
+        fs::write(sys.join("bindings_x.json"), "[2]").unwrap();
+        manifest_under_home(sys.join("actions.json").to_str().unwrap(), &home, &data).unwrap();
+        assert_eq!(fs::read_to_string(dir.join("bindings_x.json")).unwrap(), "[2]");
+        let in_home = dir.join("actions.json").to_string_lossy().into_owned();
+        assert_eq!(manifest_under_home(&in_home, &home, &data).unwrap(), in_home);
+        fs::remove_dir_all(&base).unwrap();
+    }
+
     #[test]
     fn stepper_smooth_and_snap() {
         let mut log = quiet_log();

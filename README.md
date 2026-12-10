@@ -121,11 +121,16 @@ palette; set `QT_QUICK_CONTROLS_STYLE` to use another. For a picture of the
 window without a display: `VRTURNER_SNAPSHOT=window.png xvfb-run -a
 ./target/release/vrturner`.
 
-Each run logs to `~/.local/state/vrturner/run-<UTC time>.log`.
+Each run logs to `~/.local/state/vrturner/run-<UTC time>.log`. On WiVRn the
+log also records where the runtime puts the eyes: whether they are canted
+(rotated outwards) and whether the field of view changes while running. Both
+can make games look distorted, so the log is worth a look when one does.
 
 Stick bindings: on SteamVR, defaults ship for the Steam Frame, Quest (Touch)
 and Index controllers (`resources/`), and SteamVR's binding editor lists the
-app while it runs. On WiVRn the right thumbstick is suggested for the Frame,
+app while it runs. SteamVR runs inside Steam's runtime container, where
+`/usr/share` is not the system's, so vrturner copies the action manifest and
+bindings to `~/.local/share/vrturner/steamvr/` and hands SteamVR that copy. On WiVRn the right thumbstick is suggested for the Frame,
 Quest Touch / Touch Plus, Index and Windows MR controller profiles.
 
 Needs, for WiVRn: the OpenXR loader (`libopenxr_loader.so.1`) and a runtime
