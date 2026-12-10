@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.2 — 2026-12-10
+
+Fixed:
+- The packages no longer depend on the exact Qt version they were built
+  with. The window's QML used to be compiled ahead of time into code that
+  calls Qt's private API, which changes with every Qt minor version: a Qt
+  update in the distribution (Fedora and Arch do that within a release)
+  would have stopped vrturner from installing or starting. The QML is now
+  compiled when the window opens. CI checks every package for this.
+
+Install: as for 0.1.1, with the 0.1.2 files:
+- Arch Linux: `sudo pacman -U vrturner-0.1.2-1-x86_64.pkg.tar.zst`
+- Debian 13: `sudo apt install ./vrturner_0.1.2-1~debian13_amd64.deb`
+- Ubuntu 24.04: `sudo apt install ./vrturner_0.1.2-1~ubuntu24.04_amd64.deb`
+- Ubuntu 26.04: `sudo apt install ./vrturner_0.1.2-1~ubuntu26.04_amd64.deb`
+- Fedora 45: `sudo dnf install ./vrturner-0.1.2-1.fc45.x86_64.rpm`
+
 ## 0.1.1 — 2026-12-10
 
 Fixed:

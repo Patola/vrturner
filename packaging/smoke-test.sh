@@ -30,6 +30,13 @@ if ldd /usr/bin/vrturner | grep "not found"; then
   echo "missing libraries" >&2
   exit 1
 fi
+# Qt's private API changes with every Qt minor version; a binary that uses
+# it breaks when the distribution updates Qt. (qmlcachegen's output did.)
+if grep -aq '_PRIVATE_API' /usr/bin/vrturner; then
+  echo "vrturner uses Qt's private API:" >&2
+  grep -ao 'Qt_[0-9.]*_PRIVATE_API' /usr/bin/vrturner | sort -u >&2
+  exit 1
+fi
 test -f /usr/share/vrturner/actions.json
 test -f /usr/share/applications/vrturner.desktop
 

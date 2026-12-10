@@ -51,7 +51,15 @@ fn main() {
     }
     println!("cargo:rustc-link-lib=dylib=stdc++");
 
-    CxxQtBuilder::new_qml_module(QmlModule::new("vrturner").qml_files(["qml/main.qml"]))
+    // The window's QML goes in as a plain resource, not as one of the QML
+    // module's files: CXX-Qt runs qmlcachegen over module files, and the C++
+    // it generates calls Qt's private API, which ties the binary to the exact
+    // Qt minor version it was built with (a distribution's Qt update would
+    // break it). As a resource it's compiled when the window opens, which for
+    // one small file costs nothing noticeable. Same URL as before:
+    // qrc:/qt/qml/vrturner/qml/main.qml.
+    CxxQtBuilder::new_qml_module(QmlModule::new("vrturner"))
+        .qrc_resources(["qml/main.qml"])
         .files(["src/ui.rs"])
         .cpp_files(["src/app_identity.cpp"])
         .build();
