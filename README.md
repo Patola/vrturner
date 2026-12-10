@@ -24,11 +24,25 @@ The game still receives the stick as usual. Games without turning normally
 ignore sideways pushes of the right stick, so the two don't get in each
 other's way; in games that do turn with it, the turns add up.
 
-Status: **early.** Two backends: SteamVR (tested on a Steam Frame in DOOM VFR)
-and WiVRn / Monado (tested on a Steam Frame in DOOM VFR and House Flipper VR).
-The Quest 3, and the window in a headset, are not tested yet. Both backends
-log whether other apps change the play space, to show how they coexist with
-OVR Advanced Settings and WayVR.
+Status: **early.** Two backends, SteamVR and WiVRn / Monado, both tested on a
+Steam Frame and a Quest 3 in the games below. The window in a headset is not
+tested yet. Both backends log whether other apps change the play space, to
+show how they coexist with OVR Advanced Settings and WayVR.
+
+## Tested games
+
+Games (and mods) confirmed to work with vrturner, and what it gives them:
+
+| Game (or mod) | Steam app | Headsets | Streaming software | What vrturner adds |
+|---|---|---|---|---|
+| Dark Legion VR | [598690](https://store.steampowered.com/app/598690/) | Quest 3, Steam Frame | SteamVR, WiVRn | Turning, which the game doesn't have |
+| DOOM VFR | [650000](https://store.steampowered.com/app/650000/) | Quest 3, Steam Frame | SteamVR, WiVRn | Turning, which the game doesn't have |
+| House Flipper VR | [1194700](https://store.steampowered.com/app/1194700/) | Quest 3, Steam Frame | SteamVR, WiVRn | Faster turning: it adds to the game's own, which is too slow |
+
+Tried another game? Open an issue or a pull request with the same details:
+the game (or mod, e.g. a UEVR-modded flatscreen game), its Steam app ID if it
+has one, the headsets, the streaming software, and what vrturner changed
+(or what went wrong).
 
 ![vrturner's window](docs/window.png)
 
@@ -79,26 +93,34 @@ runs without a window.
 
 ## Install
 
-Arch Linux: download the package from the
+Download the package for your distribution from the
 [latest release](https://github.com/Patola/vrturner/releases/latest) and
-install it:
+install it with the distribution's package manager, which also installs what
+it needs:
 
-```bash
-sudo pacman -U vrturner-*-x86_64.pkg.tar.zst
-```
+| Distribution | Command |
+|---|---|
+| Arch Linux | `sudo pacman -U vrturner-*-x86_64.pkg.tar.zst` |
+| Debian 13 | `sudo apt install ./vrturner_*~debian13_amd64.deb` |
+| Ubuntu 24.04 | `sudo apt install ./vrturner_*~ubuntu24.04_amd64.deb` |
+| Ubuntu 26.04 | `sudo apt install ./vrturner_*~ubuntu26.04_amd64.deb` |
+| Fedora 45 | `sudo dnf install ./vrturner-*.fc45.x86_64.rpm` |
 
-Or build the latest development version as `vrturner-git` (it fetches the
-source from GitHub itself):
+Each package fits only the distribution and version it names. On Arch you
+can also build the latest development version as `vrturner-git` (it fetches
+the source from GitHub itself):
 
 ```bash
 cd packaging/arch
 makepkg -si
 ```
 
-Either installs `vrturner` with a menu entry and icon. Every push is built,
-tested and packaged by GitHub Actions in a clean Arch Linux container; a
-`vX.Y.Z` tag publishes a release (see `.github/workflows/package.yml`). Packages for other
-distributions are planned (see [TODO.md](TODO.md)).
+Every package installs `vrturner` with a menu entry and icon. CI
+(`.github/workflows/package.yml`) builds each one in a clean container of
+its distribution, then installs it in another and opens the window, on
+every push; a `vX.Y.Z` tag publishes a release. The Debian and Ubuntu
+packages link Valve's OpenVR library statically (Debian has no OpenVR
+package, Ubuntu 24.04's is old); the others use the distribution's.
 
 ## Build
 

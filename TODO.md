@@ -7,10 +7,10 @@
       container; a `vX.Y.Z` tag publishes a release with the package
       (`packaging/arch/release/PKGBUILD`).
 - [ ] Publish `vrturner-git` to the AUR.
-- [ ] Ubuntu 24.04
-- [ ] Ubuntu 26.04
-- [ ] Debian 13
-- [ ] Fedora 45
+- [x] Ubuntu 24.04, Ubuntu 26.04, Debian 13 (`packaging/deb`, binary .deb
+      per distribution, OpenVR linked statically)
+- [x] Fedora 45 (`packaging/rpm`)
+- [ ] Official repositories / PPA / COPR instead of release downloads.
 
 Things to check for those:
 - Rust: the crate uses edition 2024 (Rust 1.85 or newer); older distribution
@@ -25,7 +25,8 @@ Things to check for those:
 
 ## Testing
 
-- [ ] Quest 3 on WiVRn and on SteamVR: turning, bindings, the window.
+- [x] Quest 3 on WiVRn and on SteamVR: turning and bindings (see the README's
+      tested games).
 - [ ] The window in a headset: through WayVR on WiVRn, through passthrough on
       SteamVR.
 - [ ] Starting vrturner before SteamVR or WiVRn, and the runtime restarting.

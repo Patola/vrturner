@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.1 — 2026-12-10
+
+Fixed:
+- WiVRn: after a recenter, turning pivoted around some other point instead
+  of your head, and could throw you far across the scene. It happened with
+  `OXR_RECENTER_STAGE` set, which makes games' room-scale space follow
+  recenters. vrturner now measures against the fixed room whatever that
+  setting says; games keep it. Confirmed on a Quest 3.
+- The eye check no longer reads an idle headset as having canted eyes.
+
+New:
+- Packages for Debian 13, Ubuntu 24.04, Ubuntu 26.04 and Fedora 45, besides
+  Arch Linux. CI builds each in a clean container of its distribution, then
+  installs it in another and opens the window, so a missing dependency
+  shows up before release.
+- The WiVRn log records sudden head jumps, where the standing and room
+  spaces are after each recenter, and the pivot of every turn.
+
+Install: take the package for your distribution and version (each fits only
+that one), then:
+- Arch Linux: `sudo pacman -U vrturner-0.1.1-1-x86_64.pkg.tar.zst`
+- Debian 13: `sudo apt install ./vrturner_0.1.1-1~debian13_amd64.deb`
+- Ubuntu 24.04: `sudo apt install ./vrturner_0.1.1-1~ubuntu24.04_amd64.deb`
+- Ubuntu 26.04: `sudo apt install ./vrturner_0.1.1-1~ubuntu26.04_amd64.deb`
+- Fedora 45: `sudo dnf install ./vrturner-0.1.1-1.fc45.x86_64.rpm`
+
 ## 0.1.0 — 2026-12-10
 
 First release.

@@ -19,7 +19,9 @@ case $pkg in
   *.rpm)
     dnf -y -q install "$pkg" xorg-x11-server-Xvfb xorg-x11-xauth ;;
   *.pkg.tar.zst)
-    pacman -Syu --noconfirm --needed xorg-server-xvfb xorg-xauth >/dev/null
+    # A clean Arch container has no fonts at all (desktops do); without
+    # one the window's text is empty boxes.
+    pacman -Syu --noconfirm --needed xorg-server-xvfb xorg-xauth ttf-dejavu >/dev/null
     pacman -U --noconfirm "$pkg" >/dev/null ;;
   *) echo "unknown package type: $pkg" >&2; exit 1 ;;
 esac
@@ -35,4 +37,6 @@ export QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software QT_FORCE_STDERR_LOGGING=1
 VRTURNER_SNAPSHOT="$shot" timeout 60 xvfb-run -a /usr/bin/vrturner
 size=$(stat -c %s "$shot")
 echo "window picture: $shot ($size bytes)"
-[[ $size -gt 2000 ]]
+# With its text the picture is about 12 KB; with no font (empty boxes for
+# every letter) about 2.6 KB, and smaller still when blank.
+[[ $size -gt 6000 ]]
