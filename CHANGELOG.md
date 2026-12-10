@@ -12,9 +12,9 @@ Fixed:
 
 Install: as for 0.1.1, with the 0.1.2 files:
 - Arch Linux: `sudo pacman -U vrturner-0.1.2-1-x86_64.pkg.tar.zst`
-- Debian 13: `sudo apt install ./vrturner_0.1.2-1~debian13_amd64.deb`
-- Ubuntu 24.04: `sudo apt install ./vrturner_0.1.2-1~ubuntu24.04_amd64.deb`
-- Ubuntu 26.04: `sudo apt install ./vrturner_0.1.2-1~ubuntu26.04_amd64.deb`
+- Debian 13: `sudo apt install ./vrturner_0.1.2-1.debian13_amd64.deb`
+- Ubuntu 24.04: `sudo apt install ./vrturner_0.1.2-1.ubuntu24.04_amd64.deb`
+- Ubuntu 26.04: `sudo apt install ./vrturner_0.1.2-1.ubuntu26.04_amd64.deb`
 - Fedora 45: `sudo dnf install ./vrturner-0.1.2-1.fc45.x86_64.rpm`
 
 ## 0.1.1 — 2026-12-10
@@ -38,9 +38,9 @@ New:
 Install: take the package for your distribution and version (each fits only
 that one), then:
 - Arch Linux: `sudo pacman -U vrturner-0.1.1-1-x86_64.pkg.tar.zst`
-- Debian 13: `sudo apt install ./vrturner_0.1.1-1~debian13_amd64.deb`
-- Ubuntu 24.04: `sudo apt install ./vrturner_0.1.1-1~ubuntu24.04_amd64.deb`
-- Ubuntu 26.04: `sudo apt install ./vrturner_0.1.1-1~ubuntu26.04_amd64.deb`
+- Debian 13: `sudo apt install ./vrturner_0.1.1-1.debian13_amd64.deb`
+- Ubuntu 24.04: `sudo apt install ./vrturner_0.1.1-1.ubuntu24.04_amd64.deb`
+- Ubuntu 26.04: `sudo apt install ./vrturner_0.1.1-1.ubuntu26.04_amd64.deb`
 - Fedora 45: `sudo dnf install ./vrturner-0.1.1-1.fc45.x86_64.rpm`
 
 ## 0.1.0 — 2026-12-10

@@ -101,9 +101,9 @@ it needs:
 | Distribution | Command |
 |---|---|
 | Arch Linux | `sudo pacman -U vrturner-*-x86_64.pkg.tar.zst` |
-| Debian 13 | `sudo apt install ./vrturner_*~debian13_amd64.deb` |
-| Ubuntu 24.04 | `sudo apt install ./vrturner_*~ubuntu24.04_amd64.deb` |
-| Ubuntu 26.04 | `sudo apt install ./vrturner_*~ubuntu26.04_amd64.deb` |
+| Debian 13 | `sudo apt install ./vrturner_*.debian13_amd64.deb` |
+| Ubuntu 24.04 | `sudo apt install ./vrturner_*.ubuntu24.04_amd64.deb` |
+| Ubuntu 26.04 | `sudo apt install ./vrturner_*.ubuntu26.04_amd64.deb` |
 | Fedora 45 | `sudo dnf install ./vrturner-*.fc45.x86_64.rpm` |
 
 Each package fits only the distribution and version it names. On Arch you

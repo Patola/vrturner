@@ -4,7 +4,7 @@
 # Builds vrturner's .deb in a clean Debian or Ubuntu container, as root:
 #   build-deb.sh <checkout> <output dir>
 # The package is named after the distribution it was built on
-# (vrturner_<version>-1~debian13_amd64.deb) and only fits that one.
+# (vrturner_<version>-1.debian13_amd64.deb) and only fits that one.
 #
 # Rust comes from rustup (Ubuntu 24.04's is too old for edition 2024), and
 # OpenVR is built here and linked statically (Debian 13 has no OpenVR
@@ -104,7 +104,10 @@ Description: smooth or snap turning on the right stick for any PC VR game
  angle, remembered per game.
 CONTROL
 
-deb="$out/vrturner_${debver}_$arch.deb"
+# The file name uses '.' where the version has '~': GitHub renames release
+# assets with '~' (to '.'), and the checksums must name the files as
+# published. The version inside the package keeps '~', which apt sorts by.
+deb="$out/vrturner_${debver//\~/.}_$arch.deb"
 dpkg-deb --root-owner-group --build "$root" "$deb" >/dev/null
 dpkg-deb --info "$deb"
 dpkg-deb --contents "$deb"
