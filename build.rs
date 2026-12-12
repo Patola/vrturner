@@ -65,4 +65,10 @@ fn main() {
         .cpp_files(["src/app.cpp"])
         .qt_module("Widgets")
         .build();
+
+    // Qt Widgets' only user is src/app.cpp (QApplication), which sits in the
+    // archive CXX-Qt just built; the Qt libraries are named before it. rustc
+    // links with --as-needed, and a strict linker (Fedora's) drops a library
+    // nothing has asked for yet: name Widgets again after the archive.
+    println!("cargo:rustc-link-lib=dylib=Qt6Widgets");
 }

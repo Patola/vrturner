@@ -5,10 +5,9 @@
 # build itself needs no network.
 
 %global debug_package %{nil}
-# No LTO for the C++ parts (OpenVR layer, CXX-Qt, src/app.cpp): they end up
-# in static archives that rustc links with --as-needed, and GCC's LTO objects
-# only show their references to Qt Widgets after the linker has passed it
-# (as in the Arch PKGBUILDs, options=('!lto')).
+# No LTO for the C++ parts (OpenVR layer, CXX-Qt, src/app.cpp), which end up
+# in static archives linked by rustc: as in the Arch PKGBUILDs
+# (options=('!lto')).
 %global _lto_cflags %{nil}
 
 Name:           vrturner
