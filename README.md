@@ -38,6 +38,7 @@ Games (and mods) confirmed to work with vrturner, and what it gives them:
 | Dark Legion VR | [598690](https://store.steampowered.com/app/598690/) | Quest 3, Steam Frame | SteamVR, WiVRn | Turning, which the game doesn't have |
 | DOOM VFR | [650000](https://store.steampowered.com/app/650000/) | Quest 3, Steam Frame | SteamVR, WiVRn | Turning, which the game doesn't have |
 | House Flipper VR | [1194700](https://store.steampowered.com/app/1194700/) | Quest 3, Steam Frame | SteamVR, WiVRn | Faster turning: it adds to the game's own, which is too slow |
+| Ghost Town Mine Ride & Shootin' Gallery | [459010](https://store.steampowered.com/app/459010/) | Quest 3, Steam Frame | SteamVR, WiVRn | Stick turning: the game's only way to turn is physically (it moves you where a flashlight points, on the trigger); with vrturner it becomes passable ([video](https://youtu.be/P25JPSIaFys)) |
 
 Tried another game? Open an issue or a pull request with the same details:
 the game (or mod, e.g. a UEVR-modded flatscreen game), its Steam app ID if it
@@ -62,6 +63,16 @@ change while no game is running.
 vrturner waits for SteamVR or WiVRn to start and reconnects if the runtime
 restarts. Closing the window quits and puts the play space back; `--no-ui`
 runs without a window.
+
+### In the tray instead
+
+`vrturner --tray` (or **Start in the Tray** in the menu entry's actions,
+right-click in KDE's launcher) puts an icon in the system tray instead of the
+window. Its menu has the same things: what vrturner is connected to and the
+running game, **Turning** on or off, **Smooth** or **Snap**, and the speeds
+or snap angles to pick from; **Quit** puts the play space back. The tooltip
+sums up the current settings. It works on KDE Plasma and other desktops with
+a StatusNotifier tray (GNOME needs the AppIndicator extension).
 
 ## How it turns
 
@@ -144,9 +155,10 @@ It uses SteamVR if SteamVR is running, otherwise WiVRn (found through
 `XR_RUNTIME_JSON`, the active OpenXR runtime, or WiVRn's installed manifest).
 It never starts SteamVR itself.
 
-Options: `--no-ui`, `--speed N` (smooth speed for this run, in degrees per
-second), `--backend auto|steamvr|wivrn`, `--dry-run` (read the stick and log,
-never move the play space), `--reassert` (SteamVR: if another app's
+Options: `--tray` (a tray icon instead of the window), `--no-ui` (neither),
+`--log` (write a log, see below), `--speed N` (smooth speed for this run, in
+degrees per second), `--backend auto|steamvr|wivrn`, `--dry-run` (read the
+stick, never move the play space), `--reassert` (SteamVR: if another app's
 play-space change replaces ours, show ours again). Ctrl+C quits and puts the
 play space back.
 
@@ -155,17 +167,20 @@ palette; set `QT_QUICK_CONTROLS_STYLE` to use another. For a picture of the
 window without a display: `VRTURNER_SNAPSHOT=window.png xvfb-run -a
 ./target/release/vrturner`.
 
-Each run logs to `~/.local/state/vrturner/run-<UTC time>.log`. On WiVRn the
-log also records where the runtime puts the eyes: whether they are canted
-(rotated outwards) and whether the field of view changes while running. Both
-can make games look distorted, so the log is worth a look when one does.
+vrturner writes nothing to disk but your settings. Started from a terminal,
+it prints what it's doing there; with `--log` it also writes it to
+`~/.local/state/vrturner/run-<UTC time>.log`, which is what to attach to a
+bug report. On WiVRn the log also records where the runtime puts the eyes:
+whether they are canted (rotated outwards) and whether the field of view
+changes while running. Both can make games look distorted.
 
 Stick bindings: on SteamVR, defaults ship for the Steam Frame, Quest (Touch)
 and Index controllers (`resources/`), and SteamVR's binding editor lists the
 app while it runs. SteamVR runs inside Steam's runtime container, where
 `/usr/share` is not the system's, so vrturner copies the action manifest and
-bindings to `~/.local/share/vrturner/steamvr/` and hands SteamVR that copy. On WiVRn the right thumbstick is suggested for the Frame,
-Quest Touch / Touch Plus, Index and Windows MR controller profiles.
+bindings to `~/.local/share/vrturner/steamvr/` and hands SteamVR that copy.
+On WiVRn the right thumbstick is suggested for the Frame, Quest Touch / Touch
+Plus, Index and Windows MR controller profiles.
 
 Needs, for WiVRn: the OpenXR loader (`libopenxr_loader.so.1`) and a runtime
 with `XR_MND_headless` and libmonado (WiVRn and Monado have both).

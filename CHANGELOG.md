@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+New:
+- `--tray`: a tray icon instead of the window, with the same things in its
+  menu (status, turning on or off, smooth or snap, and the speeds or snap
+  angles to pick from, plus Quit). Works on KDE Plasma and other desktops
+  with a StatusNotifier tray. The menu entry has a **Start in the Tray**
+  action for it.
+
+Changed:
+- No log file unless you ask for one with `--log`. Without it vrturner
+  writes nothing to disk but your settings, and prints what it's doing only
+  when started from a terminal.
+
 ## 0.1.2 — 2026-12-10
 
 Fixed:

@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The window's view of the turner: a QObject that QML polls a few times a
-// second (refresh) and calls on button presses. It only reads and changes
-// the shared settings; the turner thread picks changes up on its next tick.
+// The window's (and the tray menu's) view of the turner: a QObject that QML
+// polls a few times a second (refresh) and calls on button presses or menu
+// choices. It only reads and changes the shared settings; the turner thread
+// picks changes up on its next tick.
 
 #[cxx_qt::bridge]
 pub mod qobject {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
+        include!("cxx-qt-lib/qstringlist.h");
+        type QStringList = cxx_qt_lib::QStringList;
     }
 
     extern "RustQt" {
@@ -22,6 +25,10 @@ pub mod qobject {
         #[qproperty(QString, value)]
         #[qproperty(bool, turning)]
         #[qproperty(bool, quitting)]
+        /// The speeds (smooth) or snap angles (snap) to choose from, as text,
+        /// and which of them is in effect (-1: a value between them).
+        #[qproperty(QStringList, presets)]
+        #[qproperty(i32, preset_index, cxx_name = "presetIndex")]
         /// Developer aid: VRTURNER_SNAPSHOT=file.png saves a picture of the
         /// window and quits.
         #[qproperty(QString, snapshot)]
@@ -44,13 +51,18 @@ pub mod qobject {
         /// Next (+1) or previous (-1) speed or snap angle.
         #[qinvokable]
         fn step(self: Pin<&mut TurnerUi>, delta: i32);
+
+        /// One of `presets`, by index.
+        #[qinvokable]
+        #[cxx_name = "choosePreset"]
+        fn choose_preset(self: Pin<&mut TurnerUi>, index: i32);
     }
 }
 
 use core::pin::Pin;
 use std::sync::atomic::Ordering;
 
-use cxx_qt_lib::QString;
+use cxx_qt_lib::{QString, QStringList};
 
 use crate::settings::{self, Mode};
 
@@ -65,6 +77,8 @@ pub struct TurnerUiRust {
     turning: bool,
     quitting: bool,
     snapshot: QString,
+    presets: QStringList,
+    preset_index: i32,
 }
 
 impl qobject::TurnerUi {
@@ -102,6 +116,19 @@ impl qobject::TurnerUi {
         if self.value() != &value {
             self.as_mut().set_value(value);
         }
+        let (list, current, unit) = match p.mode {
+            Mode::Smooth => (&settings::SPEEDS[..], p.speed_deg, "°/s"),
+            Mode::Snap => (&settings::SNAPS[..], p.snap_deg, "°"),
+        };
+        let presets: QStringList =
+            list.iter().map(|v| QString::from(format!("{}{unit}", settings::fmt_deg(*v)).as_str())).collect();
+        if self.presets() != &presets {
+            self.as_mut().set_presets(presets);
+        }
+        let index = list.iter().position(|v| (v - current).abs() < 0.01).map_or(-1, |i| i as i32);
+        if *self.preset_index() != index {
+            self.as_mut().set_preset_index(index);
+        }
         if *self.connected() != live.connected {
             self.as_mut().set_connected(live.connected);
         }
@@ -133,6 +160,23 @@ impl qobject::TurnerUi {
 
     pub fn choose(self: Pin<&mut Self>, snap: bool) {
         settings::state().update_active(|p| p.mode = if snap { Mode::Snap } else { Mode::Smooth });
+        self.refresh();
+    }
+
+    pub fn choose_preset(self: Pin<&mut Self>, index: i32) {
+        let Ok(i) = usize::try_from(index) else { return };
+        settings::state().update_active(|p| match p.mode {
+            Mode::Smooth => {
+                if let Some(v) = settings::SPEEDS.get(i) {
+                    p.speed_deg = *v;
+                }
+            }
+            Mode::Snap => {
+                if let Some(v) = settings::SNAPS.get(i) {
+                    p.snap_deg = *v;
+                }
+            }
+        });
         self.refresh();
     }
 

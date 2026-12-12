@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Builds the small C++ layer over OpenVR (src/steamvr/shim.cpp) and links
-// libopenvr_api, then lets CXX-Qt build the window's QML module
-// (qml/main.qml, src/ui.rs) against the system Qt 6.
+// libopenvr_api, then lets CXX-Qt build the QML module (src/ui.rs, with the
+// window qml/main.qml, the tray icon qml/tray.qml, and src/app.cpp, which
+// starts them) against the system Qt 6.
 //
 // OpenVR: the system's shared libopenvr_api by default. With
 // OPENVR_STATIC_DIR=<prefix>, a static libopenvr_api from <prefix>/lib with
@@ -59,8 +60,9 @@ fn main() {
     // one small file costs nothing noticeable. Same URL as before:
     // qrc:/qt/qml/vrturner/qml/main.qml.
     CxxQtBuilder::new_qml_module(QmlModule::new("vrturner"))
-        .qrc_resources(["qml/main.qml"])
+        .qrc_resources(["qml/main.qml", "qml/tray.qml", "data/icons/hicolor/64x64/apps/vrturner.png"])
         .files(["src/ui.rs"])
-        .cpp_files(["src/app_identity.cpp"])
+        .cpp_files(["src/app.cpp"])
+        .qt_module("Widgets")
         .build();
 }

@@ -44,16 +44,23 @@ extern "C" fn on_signal(_: i32) {
 const USAGE: &str = "\
 vrturner: smooth or snap turning on the right stick for VR games that can't turn
 
-Usage: vrturner [--no-ui] [--speed DEG_PER_SEC] [--backend auto|steamvr|wivrn]
-                [--dry-run] [--reassert] [--manifest PATH]
+Usage: vrturner [--tray | --no-ui] [--log] [--speed DEG_PER_SEC]
+                [--backend auto|steamvr|wivrn] [--dry-run] [--reassert]
+                [--manifest PATH]
 
+  --tray         a tray icon with a menu instead of the window (KDE Plasma
+                 and other desktops with a StatusNotifier tray)
   --no-ui        no window: just turn (settings still come from the
                  settings file, ~/.config/vrturner/settings.json)
+  --log          write a log of this run to
+                 ~/.local/state/vrturner/run-<UTC time>.log (by default
+                 nothing is written; messages only go to a terminal, if
+                 vrturner was started from one)
   --speed N      smooth turning speed for this run, in degrees per second
                  (otherwise the saved setting, 90 by default)
   --backend B    auto (default): SteamVR if it is running, otherwise WiVRn
                  (or another Monado-based runtime)
-  --dry-run      read the stick and log, but never move the play space
+  --dry-run      read the stick, but never move the play space
   --reassert     SteamVR: if another app's play-space change replaces ours,
                  show ours again
   --manifest P   SteamVR action manifest (default: $VRTURNER_DATA_DIR, the
@@ -61,8 +68,8 @@ Usage: vrturner [--no-ui] [--speed DEG_PER_SEC] [--backend auto|steamvr|wivrn]
 
 Push the right stick past 60% sideways to turn; let it back under 40% to stop
 (in snap mode, one step per push). vrturner waits for SteamVR or WiVRn and
-reconnects if the runtime restarts. Closing the window or Ctrl+C quits and
-puts the play space back.";
+reconnects if the runtime restarts. Closing the window, Quit in the tray
+menu, or Ctrl+C quits and puts the play space back.";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Backend {
@@ -74,6 +81,8 @@ enum Backend {
 #[derive(Clone)]
 struct Args {
     no_ui: bool,
+    tray: bool,
+    log: bool,
     speed_deg: Option<f32>,
     backend: Backend,
     dry_run: bool,
@@ -104,6 +113,8 @@ fn default_manifest() -> String {
 fn parse_args() -> Result<Args, String> {
     let mut a = Args {
         no_ui: false,
+        tray: false,
+        log: false,
         speed_deg: None,
         backend: Backend::Auto,
         dry_run: false,
@@ -114,6 +125,8 @@ fn parse_args() -> Result<Args, String> {
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--no-ui" => a.no_ui = true,
+            "--tray" => a.tray = true,
+            "--log" => a.log = true,
             "--speed" => {
                 let v = it.next().ok_or("--speed needs a value")?;
                 let speed: f32 = v.parse().map_err(|_| format!("bad --speed value: {v}"))?;
@@ -137,24 +150,42 @@ fn parse_args() -> Result<Args, String> {
             other => return Err(format!("unknown argument: {other}")),
         }
     }
+    if a.no_ui && a.tray {
+        return Err("--no-ui and --tray don't go together".into());
+    }
     Ok(a)
 }
 
 // ---------------------------------------------------------------- logging
 
+/// The run's messages. By default they go nowhere but a terminal, if
+/// vrturner runs in one: most people don't want a utility writing a file
+/// every time they use it, and a program started from the menu has its
+/// output kept in the system journal. With --log they also go to
+/// ~/.local/state/vrturner/run-<UTC time>.log.
 struct Log {
     file: Option<File>,
     path: Option<PathBuf>,
+    to_stderr: bool,
     start: Instant,
 }
 
 impl Log {
-    fn open() -> Self {
+    fn open(to_file: bool) -> Self {
+        use std::io::IsTerminal;
+        let mut log = Log {
+            file: None,
+            path: None,
+            to_stderr: to_file || std::io::stderr().is_terminal(),
+            start: Instant::now(),
+        };
+        if !to_file {
+            return log;
+        }
         let dir = std::env::var_os("XDG_STATE_HOME")
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))
             .map(|d| d.join("vrturner"));
-        let mut log = Log { file: None, path: None, start: Instant::now() };
         if let Some(dir) = dir {
             if fs::create_dir_all(&dir).is_ok() {
                 let path = dir.join(format!("run-{}.log", utc_stamp(true)));
@@ -164,13 +195,21 @@ impl Log {
                 }
             }
         }
+        if log.file.is_none() {
+            eprintln!("vrturner: --log: couldn't create the log file in ~/.local/state/vrturner");
+        }
         log
     }
 
     fn line(&mut self, msg: &str) {
+        if !self.to_stderr && self.file.is_none() {
+            return;
+        }
         let t = self.start.elapsed().as_secs_f64();
         let s = format!("{} +{t:8.3}s {msg}", utc_stamp(false));
-        eprintln!("{s}");
+        if self.to_stderr {
+            eprintln!("{s}");
+        }
         if let Some(f) = self.file.as_mut() {
             let _ = writeln!(f, "{s}");
         }
@@ -386,33 +425,26 @@ fn main() {
     }
     let turner_args = args.clone();
     let turner = std::thread::spawn(move || turner_main(&turner_args));
-    run_window();
-    // The window was closed (or Ctrl+C): stop turning and put things back.
+    let rc = unsafe { vrturner_run_ui(args.tray as i32) };
+    // The window was closed, Quit was chosen in the tray menu, or Ctrl+C:
+    // stop turning and put things back.
     QUIT.store(true, Ordering::SeqCst);
     let _ = turner.join();
+    if rc != 0 {
+        std::process::exit(rc);
+    }
 }
 
 unsafe extern "C" {
-    fn vrturner_app_identity();
-}
-
-fn run_window() {
-    use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QUrl};
-    let mut app = QGuiApplication::new();
-    unsafe { vrturner_app_identity() };
-    let mut engine = QQmlApplicationEngine::new();
-    if let Some(engine) = engine.as_mut() {
-        engine.load(&QUrl::from("qrc:/qt/qml/vrturner/qml/main.qml"));
-    }
-    if let Some(app) = app.as_mut() {
-        app.exec();
-    }
+    /// src/app.cpp: runs the window (or the tray icon) until it quits.
+    /// Non-zero if its QML couldn't be loaded.
+    fn vrturner_run_ui(tray: i32) -> i32;
 }
 
 /// Connects to a runtime, turns until its session ends, and waits for the
 /// next one, until we quit.
 fn turner_main(args: &Args) {
-    let mut log = Log::open();
+    let mut log = Log::open(args.log);
     log!(log, "vrturner {} starting{}{}{}", env!("CARGO_PKG_VERSION"),
         args.speed_deg.map(|s| format!(", smooth speed {s} deg/s for this run")).unwrap_or_default(),
         if args.dry_run { ", DRY RUN (play space never moved)" } else { "" },
@@ -1078,7 +1110,7 @@ mod tests {
     use super::*;
 
     fn quiet_log() -> Log {
-        Log { file: None, path: None, start: Instant::now() }
+        Log { file: None, path: None, to_stderr: false, start: Instant::now() }
     }
 
     /// The only test touching the shared settings, so it can't race another.

@@ -39,7 +39,8 @@ Things to check for those:
 
 ## Ideas
 
-- Tray icon where the desktop has one (on/off, mode, presets).
+- ~~Tray icon where the desktop has one (on/off, mode, presets).~~ Done:
+  `--tray`.
 - A way to change settings in the headset on SteamVR without the desktop
   (an overlay, or a controller chord).
 - Replacing a game's own stick turning instead of adding to it (needs

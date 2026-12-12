@@ -47,3 +47,23 @@ echo "window picture: $shot ($size bytes)"
 # With its text the picture is about 12 KB; with no font (empty boxes for
 # every letter) about 2.6 KB, and smaller still when blank.
 [[ $size -gt 6000 ]]
+
+# The tray icon (--tray): its QML must load, so vrturner keeps running
+# until it is stopped (timeout's 124); a QML error ends it at once (1).
+# There's no tray on the virtual display; the icon just isn't shown.
+rc=0
+xvfb-run -a timeout 8 /usr/bin/vrturner --tray --log 2> tray.err || rc=$?
+cat tray.err
+if [[ $rc -ne 124 ]] || grep -q "couldn't be loaded" tray.err; then
+  echo "the tray icon didn't start (exit $rc)" >&2
+  exit 1
+fi
+
+# A log file only with --log: the window run above must not have written
+# one, the tray run (--log) must have.
+logs=("$HOME"/.local/state/vrturner/run-*.log)
+if [[ ${#logs[@]} -ne 1 || ! -s ${logs[0]} ]]; then
+  echo "expected exactly one log file (from the --log run), found: ${logs[*]}" >&2
+  exit 1
+fi
+echo "log file (from --log only): ${logs[0]}"

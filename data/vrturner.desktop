@@ -10,3 +10,8 @@ Categories=Game;
 Keywords=VR;turn;turning;snap;smooth;SteamVR;WiVRn;Monado;OpenXR;OpenVR;
 StartupNotify=true
 StartupWMClass=vrturner
+Actions=tray;
+
+[Desktop Action tray]
+Name=Start in the Tray
+Exec=vrturner --tray

@@ -10,7 +10,8 @@
 # OpenVR is built here and linked statically (Debian 13 has no OpenVR
 # package; Ubuntu 24.04's is old). The library dependencies are worked out
 # by dpkg-shlibdeps; what it can't see (the OpenXR loader, loaded at run
-# time, and Qt's QML modules and platform plugins) is listed here.
+# time, and Qt's QML modules, including Qt.labs.platform for the tray icon,
+# and platform plugins) is listed here.
 
 set -euo pipefail
 src=$(realpath "$1")
@@ -80,7 +81,7 @@ deps=$(mktemp -d)
 mkdir -p "$deps/debian"
 printf 'Source: vrturner\n\nPackage: vrturner\nArchitecture: any\n' > "$deps/debian/control"
 shlibs=$(cd "$deps" && dpkg-shlibdeps -O -e "$root/usr/bin/vrturner" | sed -n 's/^shlibs:Depends=//p')
-runtime="libopenxr-loader1, hicolor-icon-theme, qt6-qpa-plugins, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qtquick-templates, qml6-module-qtquick-window, qml6-module-qtqml-workerscript"
+runtime="libopenxr-loader1, hicolor-icon-theme, qt6-qpa-plugins, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qtquick-templates, qml6-module-qtquick-window, qml6-module-qtqml-workerscript, qml6-module-qt-labs-platform"
 
 arch=$(dpkg --print-architecture)
 mkdir -p "$root/DEBIAN"
