@@ -111,7 +111,7 @@ it needs:
 
 | Distribution | Command |
 |---|---|
-| Arch Linux (AUR) | `yay -S vrturner` (or `paru -S vrturner`; `vrturner-git` for the latest commit) |
+| Arch Linux (AUR) | `yay -S vrturner` (or `paru -S vrturner`) |
 | Arch Linux (download) | `sudo pacman -U vrturner-*-x86_64.pkg.tar.zst` |
 | Debian 13 | `sudo apt install ./vrturner_*.debian13_amd64.deb` |
 | Ubuntu 24.04 | `sudo apt install ./vrturner_*.ubuntu24.04_amd64.deb` |
@@ -119,10 +119,9 @@ it needs:
 | Fedora 45 | `sudo dnf install ./vrturner-*.fc45.x86_64.rpm` |
 
 Each package fits only the distribution and version it names. On Arch, the
-AUR has [vrturner](https://aur.archlinux.org/packages/vrturner) (releases)
-and [vrturner-git](https://aur.archlinux.org/packages/vrturner-git) (the
-latest commit); the same `vrturner-git` can be built from this tree (it
-fetches the source from GitHub itself):
+AUR has [vrturner](https://aur.archlinux.org/packages/vrturner), which
+installs the latest release. For the latest commit instead, build
+`vrturner-git` from this tree (it fetches the source from GitHub itself):
 
 ```bash
 cd packaging/arch

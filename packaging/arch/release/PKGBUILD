@@ -3,7 +3,8 @@
 # Release package, built from a tagged version's source tarball (AUR:
 # vrturner). In vrturner's source, the release workflow sets pkgver from the
 # tag and fills in the checksum; the PKGBUILD attached to each GitHub release
-# is the finished one. For the latest commit instead: vrturner-git.
+# is the finished one. For the latest commit instead, build vrturner-git
+# from packaging/arch/PKGBUILD in vrturner's source.
 
 pkgname=vrturner
 pkgver=0.1.0
