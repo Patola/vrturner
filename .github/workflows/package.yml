@@ -13,6 +13,9 @@
 #
 # To release: set the version in Cargo.toml (and Cargo.lock), add a
 # "## X.Y.Z" section to CHANGELOG.md, commit, then push the tag vX.Y.Z.
+# Then the AUR (by hand): copy the release's PKGBUILD into the AUR clone of
+# vrturner, run `makepkg --printsrcinfo > .SRCINFO`, commit and push to
+# master. vrturner-git needs an update only when its PKGBUILD changes.
 
 name: Package
 

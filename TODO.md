@@ -6,7 +6,8 @@
 - [x] CI: GitHub Actions builds, tests and packages every push in an Arch
       container; a `vX.Y.Z` tag publishes a release with the package
       (`packaging/arch/release/PKGBUILD`).
-- [ ] Publish `vrturner-git` to the AUR.
+- [x] AUR: `vrturner` (releases) and `vrturner-git`. Updated by hand per
+      release, in /dados/git/aur/vrturner (see the workflow's header).
 - [x] Ubuntu 24.04, Ubuntu 26.04, Debian 13 (`packaging/deb`, binary .deb
       per distribution, OpenVR linked statically)
 - [x] Fedora 45 (`packaging/rpm`)

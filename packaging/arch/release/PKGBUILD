@@ -1,9 +1,9 @@
 # Maintainer: Cláudio "Patola" Sampaio <https://github.com/Patola>
 #
-# Release package, built from a tagged version's source tarball. The release
-# workflow (.github/workflows/package.yml) sets pkgver from the tag and fills
-# in the checksum; the PKGBUILD attached to each GitHub release is the
-# finished one. For the latest commit instead, use ../PKGBUILD (vrturner-git).
+# Release package, built from a tagged version's source tarball (AUR:
+# vrturner). In vrturner's source, the release workflow sets pkgver from the
+# tag and fills in the checksum; the PKGBUILD attached to each GitHub release
+# is the finished one. For the latest commit instead: vrturner-git.
 
 pkgname=vrturner
 pkgver=0.1.0
