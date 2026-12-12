@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.3 — 2026-12-12
 
 New:
 - `--tray`: a tray icon instead of the window, with the same things in its
@@ -13,6 +13,17 @@ Changed:
 - No log file unless you ask for one with `--log`. Without it vrturner
   writes nothing to disk but your settings, and prints what it's doing only
   when started from a terminal.
+
+Also: the README's tested games now include Ghost Town Mine Ride &
+Shootin' Gallery (with a video), and every package's CI check also starts
+the tray icon and checks that only `--log` writes a log.
+
+Install: take the package for your distribution and version, then:
+- Arch Linux: `sudo pacman -U vrturner-0.1.3-1-x86_64.pkg.tar.zst`
+- Debian 13: `sudo apt install ./vrturner_0.1.3-1.debian13_amd64.deb`
+- Ubuntu 24.04: `sudo apt install ./vrturner_0.1.3-1.ubuntu24.04_amd64.deb`
+- Ubuntu 26.04: `sudo apt install ./vrturner_0.1.3-1.ubuntu26.04_amd64.deb`
+- Fedora 45: `sudo dnf install ./vrturner-0.1.3-1.fc45.x86_64.rpm`
 
 ## 0.1.2 — 2026-12-10
 

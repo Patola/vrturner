@@ -1,6 +1,6 @@
 [package]
 name = "vrturner"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "Stick turning for PC VR games that can't turn: rotates the play space around your head"
