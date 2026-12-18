@@ -40,6 +40,7 @@ Games (and mods) confirmed to work with vrturner, and what it gives them:
 | House Flipper VR | [1194700](https://store.steampowered.com/app/1194700/) | Quest 3, Steam Frame | SteamVR, WiVRn | Faster turning: it adds to the game's own, which is too slow |
 | Ghost Town Mine Ride & Shootin' Gallery | [459010](https://store.steampowered.com/app/459010/) | Quest 3, Steam Frame | SteamVR, WiVRn | Stick turning: the game's only way to turn is physically (it moves you where a flashlight points, on the trigger); with vrturner it becomes passable ([video](https://youtu.be/P25JPSIaFys)) |
 | FPS Infinite | [1256380](https://store.steampowered.com/app/1256380/) | Steam Frame | SteamVR | Turning, which the game doesn't have |
+| Scanner Sombre | [475190](https://store.steampowered.com/app/475190/) | Steam Frame | SteamVR | Turning, which the game doesn't have. The game's VR mode is experimental and needs [Proton Renegade](https://github.com/Patola/Proton/tree/proton-renegade) |
 
 Tried another game? Open an issue or a pull request with the same details:
 the game (or mod, e.g. a UEVR-modded flatscreen game), its Steam app ID if it
